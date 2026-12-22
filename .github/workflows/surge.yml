@@ -27,6 +27,15 @@ jobs:
       - name: Remove repo files from the deploy
         run: rm -rf .git .github README.md
 
+      - name: Pull binary assets that live on the site
+        run: |
+          for f in assets/graduation-certificate.jpg; do
+            if [ ! -f "$f" ]; then
+              mkdir -p "$(dirname "$f")"
+              curl -fsSL "https://mohamedelrefaey.surge.sh/$f" -o "$f"
+            fi
+          done
+
       - name: Publish to Surge
         env:
           SURGE_LOGIN: ${{ secrets.SURGE_LOGIN }}
