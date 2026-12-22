@@ -1,0 +1,26 @@
+name: Import site files
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack the site and commit it
+        run: |
+          set -e
+          rm -rf .import
+          mkdir .import
+          unzip -q portfolio.zip -d .import
+          cp -R .import/. .
+          rm -rf .import portfolio.zip
+          git config user.name "Mohamed Elrefaey"
+          git config user.email "mohamedahmed1422001@gmail.com"
+          git add -A
+          git commit -m "Add Portfolio site files"
+          git push
