@@ -295,8 +295,8 @@
   onScroll();
 
   /* ---------------- certificate lightbox ---------------- */
-  var certShot = document.querySelector('[data-cert-open]');
-  if (certShot) {
+  var certShots = Array.prototype.slice.call(document.querySelectorAll('[data-cert-open]'));
+  if (certShots.length) {
     var lb = document.createElement('div');
     lb.className = 'cert-lb';
     lb.innerHTML = '<button type="button" class="cert-lb-close" aria-label="إغلاق">✕</button><img alt="">';
@@ -304,8 +304,9 @@
     var lbImg = lb.querySelector('img');
     function openLb(e) {
       e.preventDefault();
-      lbImg.src = certShot.getAttribute('href');
-      lbImg.alt = certShot.querySelector('img').alt;
+      var shot = e.currentTarget;
+      lbImg.src = shot.getAttribute('href');
+      lbImg.alt = shot.querySelector('img').alt;
       lb.classList.add('on');
       document.documentElement.style.overflow = 'hidden';
       if (lenis) lenis.stop();
@@ -316,7 +317,7 @@
       document.documentElement.style.overflow = '';
       if (lenis) lenis.start();
     }
-    certShot.addEventListener('click', openLb);
+    certShots.forEach(function (el) { el.addEventListener('click', openLb); });
     lb.addEventListener('click', function (e) { if (e.target !== lbImg) closeLb(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && lb.classList.contains('on')) closeLb(); });
   }
