@@ -935,3 +935,14 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
 .cert-shot--tall img{max-height:440px;width:auto;max-width:100%}
 
 .cert-shot--tall .cert-zoom{border-top:0;background:transparent;padding:.15rem .4rem .55rem}
+
+/* 7 nav links: tighten so they all fit on one line */
+@media (min-width:821px){
+  .nav{gap:0}
+  .nav a{padding:.5rem .5rem;font-size:.82rem;gap:.3rem}
+  .nav a b{font-size:.56rem}
+}
+@media (min-width:821px) and (max-width:1180px){
+  .nav a b{display:none}
+  .nav a{padding:.5rem .45rem}
+}
