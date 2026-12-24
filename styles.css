@@ -973,16 +973,10 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
 .menu-card{height:100%}
 .menu-card img{height:100%;aspect-ratio:auto}
 
-/* factory card: the real screens belong to the client, so the frame carries a labelled panel */
-.frame-blank{
-  flex:1 1 auto;min-height:0;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:.55rem;padding:1.6rem 1.2rem;text-align:center;
-  background:
-    radial-gradient(120% 120% at 25% 15%, color-mix(in srgb,var(--accent) 13%,transparent), transparent 62%),
-    repeating-linear-gradient(45deg, transparent 0 10px, color-mix(in srgb,var(--ink) 5%,transparent) 10px 11px),
-    var(--card);
+/* factory card: the client's real screens stay private, so the frame carries an illustration */
+.proj-shot .frame picture{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+.proj-shot .frame picture img{flex:1 1 auto;min-height:0;width:100%}
+.shot-note{
+  margin-top:.45rem;font-family:var(--f-mono);font-size:.6rem;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--muted);text-align:end;line-height:1.5;
 }
-.frame-blank .blank-lock{width:26px;height:26px;color:var(--accent);opacity:.75;margin-bottom:.15rem}
-.frame-blank b{font-family:var(--f-mono);font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
-.frame-blank span{font-size:.92rem;color:var(--muted);max-width:32ch;line-height:1.6}
