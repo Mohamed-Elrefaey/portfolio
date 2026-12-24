@@ -946,3 +946,43 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
   .nav a b{display:none}
   .nav a{padding:.5rem .45rem}
 }
+
+
+/* ---------- project deck: every card covers the one behind it ---------- */
+/* Each sticky card now fills the viewport below the top bar, so the card sliding
+   up hides the previous one completely instead of leaving its screenshot visible. */
+@media (max-width:960px){
+  .proj{
+    top:calc(var(--bar) + 12px + var(--i,0) * 6px);
+    min-height:calc(100vh - var(--bar) - 12px - var(--i,0) * 6px);
+    min-height:calc(100svh - var(--bar) - 12px - var(--i,0) * 6px);
+    margin-bottom:0;
+  }
+}
+@media (min-width:961px){
+  .proj{
+    min-height:calc(100vh - var(--bar) - 20px - var(--i,0) * 10px);
+    min-height:calc(100svh - var(--bar) - 20px - var(--i,0) * 10px);
+  }
+}
+.proj-shot{flex:1 1 auto;min-height:0}
+.proj-shot .frame{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
+.proj-shot .frame img{flex:1 1 auto;min-height:0;object-fit:cover;object-position:top center}
+.pos-grid{margin-top:auto}
+.menu-strip{flex:1 1 auto;min-height:0;align-items:stretch;margin-top:auto}
+.menu-card{height:100%}
+.menu-card img{height:100%;aspect-ratio:auto}
+
+/* factory card: the real screens belong to the client, so the frame carries a labelled panel */
+.frame-blank{
+  flex:1 1 auto;min-height:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:.55rem;padding:1.6rem 1.2rem;text-align:center;
+  background:
+    radial-gradient(120% 120% at 25% 15%, color-mix(in srgb,var(--accent) 13%,transparent), transparent 62%),
+    repeating-linear-gradient(45deg, transparent 0 10px, color-mix(in srgb,var(--ink) 5%,transparent) 10px 11px),
+    var(--card);
+}
+.frame-blank .blank-lock{width:26px;height:26px;color:var(--accent);opacity:.75;margin-bottom:.15rem}
+.frame-blank b{font-family:var(--f-mono);font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+.frame-blank span{font-size:.92rem;color:var(--muted);max-width:32ch;line-height:1.6}
