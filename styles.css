@@ -360,6 +360,9 @@ ul,ol{list-style:none}
 }
 
 .pos-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(.6rem,1.4vw,1rem)}
+.phones{display:flex;gap:clamp(.6rem,1.4vw,1rem);justify-content:center;align-items:flex-start;margin-top:auto}
+.phones img{width:100%;max-width:220px;height:auto;border-radius:22px;border:1px solid var(--line);background:var(--paper-2);box-shadow:var(--shadow-soft)}
+@media (max-width:560px){.phones img{max-width:31%}}
 .pos{
   display:flex;flex-direction:column;gap:.15rem;
   border:1px solid var(--line);border-radius:16px;overflow:hidden;
