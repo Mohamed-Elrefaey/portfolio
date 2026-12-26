@@ -462,10 +462,11 @@ ul,ol{list-style:none}
 .avail-tag i{width:7px;height:7px;border-radius:50%;background:var(--accent);animation:pulse 2.4s infinite}
 .avail-card h2{
   font-family:var(--f-display);font-weight:800;
-  font-size:clamp(1.8rem,5.6vw,4.2rem);line-height:1.14;letter-spacing:-.02em;
-  margin:.7rem 0 .8rem;max-width:24ch;
+  font-size:clamp(1.8rem,5.6vw,4.2rem);line-height:1.32;letter-spacing:-.01em;word-spacing:.04em;
+  margin:.7rem 0 1rem;max-width:26ch;
 }
 .avail-card p{color:var(--muted);max-width:54ch}
+[lang="en"] .avail-card h2{line-height:1.16}
 .avail-cta{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1.6rem}
 
 /* ---------- more ---------- */
