@@ -1055,19 +1055,18 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
 }
 .wa-form[hidden],.wa-confirm[hidden]{display:none!important}
 
-/* ---------- "agents draw the page" intro ---------- */
+/* ---------- cursors draw the page (hero + on scroll) ---------- */
 .dt{transition:opacity .5s ease,transform .5s cubic-bezier(.2,.8,.2,1)}
-html.draw-pending .dt{opacity:0;transform:translateY(10px) scale(.99)}
-html.draw-pending .dt.dt-on{opacity:1;transform:none}
-.draw-layer{position:fixed;inset:0;z-index:80;pointer-events:none;overflow:hidden;transition:opacity .45s ease}
-.draw-layer.out{opacity:0}
-.draw-svg{position:absolute;inset:0;width:100%;height:100%}
-.draw-rect{fill:none;stroke:#2b6cf6;stroke-width:1.6;opacity:0}
-.draw-cur{position:absolute;top:0;left:0;width:17px;height:17px;color:#12140f;
-  transition:transform .64s cubic-bezier(.22,.68,0,1),opacity .3s ease;will-change:transform}
-.draw-cur svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
-.draw-cur.done{opacity:0}
-.draw-tag{position:absolute;top:14px;left:11px;white-space:nowrap;font-family:var(--f-mono);
-  font-size:8px;letter-spacing:.06em;padding:2px 5px;border-radius:4px;background:#2b6cf6;color:#fff}
-[data-theme="dark"] .draw-cur{color:#f6f3ea}
-@media (prefers-reduced-motion:reduce){.draw-layer{display:none}html.draw-pending .dt{opacity:1!important;transform:none!important}}
+.dt.dt-hide{opacity:0!important}
+.draw-layer{position:absolute;top:0;left:0;width:100%;height:0;z-index:80;pointer-events:none}
+.draw-svg{position:absolute;top:0;left:0;overflow:visible}
+.draw-box{fill:none;stroke:#2b6cf6;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.draw-cur{position:absolute;top:0;left:0;width:19px;height:25px;opacity:0;
+  will-change:transform,opacity;transform:translate3d(-120px,-120px,0)}
+.draw-cur.on{opacity:1;transition:opacity .18s ease}
+.draw-cur svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.42))}
+.draw-cur svg path{fill:#fff;stroke:#12140f;stroke-width:1.5;stroke-linejoin:round}
+[data-theme="dark"] .draw-cur svg path{fill:#f6f3ea;stroke:#0c0e0a}
+.draw-ripple{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;
+  border:1.5px solid #2b6cf6;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.draw-layer{display:none}.dt.dt-hide{opacity:1!important}}
