@@ -666,10 +666,10 @@
       var x1 = Math.round(r.x + r.w + pad), y1 = Math.round(r.y + r.h + pad);
       if (x1 - x0 < 30 || y1 - y0 < 18) { el.classList.remove('dt-hide'); return step(); }
       var cx = Math.round((x0 + x1) / 2), cy = Math.round((y0 + y1) / 2);
-      return move(cur, { x: x0, y: y0 }, 320 + Math.random() * 170)
+      return move(cur, { x: x0, y: y0 }, 280 + Math.random() * 150)
         .then(function () {
           var box = makeBox(x0, y0, x1, y1);
-          var dur = Math.round(Math.max(300, Math.min(620, (2 * ((x1 - x0) + (y1 - y0))) * 0.34)));
+          var dur = Math.round(Math.max(280, Math.min(560, (2 * ((x1 - x0) + (y1 - y0))) * 0.32)));
           var ba = box.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }],
             { duration: dur, easing: 'cubic-bezier(.32,.7,.24,1)', fill: 'forwards' });
           return Promise.all([drag(cur, x0, y0, x1, y1, dur), done(ba)]).then(function () { return box; });
@@ -734,7 +734,7 @@
     running = true;
     var guard = setTimeout(function () {
       g.targets.forEach(function (el) { el.classList.remove('dt-hide'); });
-    }, 12000);
+    }, 5000);
     runGroup(g).then(function () { clearTimeout(guard); running = false; setTimeout(pump, 140); },
       function () {
         clearTimeout(guard);
