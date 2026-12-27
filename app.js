@@ -479,3 +479,101 @@
   if (langBtn) langBtn.addEventListener('click', function () { setTimeout(syncLang, 0); });
   syncLang();
 })();
+
+/* ---------------- "agents draw the page" intro ---------------- */
+(function () {
+  var root = document.documentElement;
+  if (!root.classList.contains('draw-pending')) return;
+  function stop() { root.classList.remove('draw-pending'); }
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var hero = document.querySelector('.hero');
+  if (reduce || !hero || (window.pageYOffset || 0) > 40) { stop(); return; }
+  try { sessionStorage.setItem('pf-draw-v1', '1'); } catch (e) {}
+
+  var intro = root.getAttribute('data-intro');
+  var startAt = (intro && intro !== 'none') ? 1700 : 140;
+
+  setTimeout(run, startAt);
+
+  function run() {
+    var targets = Array.prototype.slice.call(document.querySelectorAll('.dt')).filter(function (el) {
+      var r = el.getBoundingClientRect();
+      return r.width > 8 && r.height > 8 && r.top < window.innerHeight * 1.2;
+    });
+    if (!targets.length) { stop(); return; }
+    var MAX = window.innerWidth < 760 ? 8 : 14;
+    if (targets.length > MAX) targets = targets.slice(0, MAX);
+
+    var NS = 'http://www.w3.org/2000/svg';
+    var layer = document.createElement('div');
+    layer.className = 'draw-layer';
+    layer.setAttribute('aria-hidden', 'true');
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'draw-svg');
+    layer.appendChild(svg);
+    document.body.appendChild(layer);
+
+    var W = window.innerWidth, H = window.innerHeight;
+    var cursors = [];
+    for (var i = 0; i < targets.length; i++) {
+      var c = document.createElement('div');
+      c.className = 'draw-cur';
+      c.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2l14.5 8.8-6.4 1.5L9.2 20 4 2z" fill="currentColor"/></svg>' +
+                    '<span class="draw-tag">agent ' + (i + 1) + '</span>';
+      layer.appendChild(c);
+      cursors.push(c);
+    }
+    function startPoint() {
+      var a = Math.random() * Math.PI * 2;
+      var r = Math.min(W, H) * (0.35 + Math.random() * 0.3);
+      var x = W / 2 + Math.cos(a) * r, y = H / 2 + Math.sin(a) * r;
+      return { x: Math.round(Math.max(12, Math.min(W - 30, x))), y: Math.round(Math.max(60, Math.min(H - 40, y))) };
+    }
+
+    var pending = targets.length;
+    targets.forEach(function (el, i) {
+      var r = el.getBoundingClientRect();
+      var pad = 7;
+      var x = Math.round(r.left - pad), y = Math.round(r.top - pad);
+      var w = Math.round(r.width + pad * 2), h = Math.round(r.height + pad * 2);
+      var rect = document.createElementNS(NS, 'rect');
+      rect.setAttribute('x', x); rect.setAttribute('y', y);
+      rect.setAttribute('width', w); rect.setAttribute('height', h);
+      rect.setAttribute('rx', 9);
+      rect.setAttribute('class', 'draw-rect');
+      svg.appendChild(rect);
+
+      var c = cursors[i];
+      var sp = startPoint();
+      c.style.transform = 'translate(' + sp.x + 'px,' + sp.y + 'px)';
+
+      setTimeout(function () {
+        c.style.transform = 'translate(' + (x + w - 3) + 'px,' + (y - 3) + 'px)';
+        setTimeout(function () {
+          var len = 2 * (w + h);
+          rect.style.strokeDasharray = len;
+          rect.style.strokeDashoffset = len;
+          rect.style.opacity = '1';
+          rect.style.transition = 'stroke-dashoffset .42s linear, opacity .25s linear';
+          requestAnimationFrame(function () { rect.style.strokeDashoffset = '0'; });
+          setTimeout(function () { el.classList.add('dt-on'); }, 200);
+          setTimeout(function () {
+            c.classList.add('done');
+            rect.style.opacity = '0';
+            pending--;
+            if (!pending) finish(layer);
+          }, 640);
+        }, 650);
+      }, i * 80 + Math.random() * 140);
+    });
+    setTimeout(function () { if (root.classList.contains('draw-pending')) root.classList.remove('draw-pending'); }, 6000);
+  }
+
+  function finish(layer) {
+    setTimeout(function () {
+      layer.classList.add('out');
+      root.classList.remove('draw-pending');
+      setTimeout(function () { if (layer.parentNode) layer.parentNode.removeChild(layer); }, 520);
+    }, 240);
+  }
+})();
