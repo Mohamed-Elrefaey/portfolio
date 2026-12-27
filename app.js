@@ -47,8 +47,8 @@
   /* ---------------- language ---------------- */
   var LANG_KEY = 'mh-lang';
   var langBtn = document.getElementById('langBtn');
-  var lang = 'ar';
-  try { lang = localStorage.getItem(LANG_KEY) || 'ar'; } catch (e) {}
+  var lang = 'en';
+  try { lang = localStorage.getItem(LANG_KEY) || 'en'; } catch (e) {}
 
   // capture the Arabic source once
   var i18nNodes = Array.prototype.slice.call(document.querySelectorAll('[data-en]'));
@@ -94,6 +94,7 @@
       langBtn.children[0].classList.toggle('on', isAr);
       langBtn.children[1].classList.toggle('on', !isAr);
     }
+    document.title = isAr ? 'محمد الرفاعي — مطوّر Flutter' : 'Mohamed Elrefaey — Flutter Developer';
     if (save) { try { localStorage.setItem(LANG_KEY, next); } catch (e) {} }
   }
 
@@ -487,7 +488,7 @@
 
   var NS = 'http://www.w3.org/2000/svg';
   var POOL = 8;          /* max cursors on screen */
-  var PER = 8;           /* max elements drawn per section */
+  var PER = 12;          /* max elements drawn per section */
   var HERO_SEL = '.hero-status,.hero-word,.hero-person,.hero-role,.hero-intro,.cta,.hero-links';
   var SEL = '.sec-head,.big-line,.sec-sub,.contact-big,.about-grid>*,.row,.skill-col,.tl,.avail-card,.cert-card,.contact-link,.wa-wrap,.proj';
 
@@ -501,7 +502,7 @@
   function sy() { return window.scrollY || window.pageYOffset || 0; }
   function drect(el) {
     var r = el.getBoundingClientRect();
-    return { x: r.left, y: r.top + sy(), w: r.width, h: r.height };
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
   }
   function sizeOK(el) { var r = el.getBoundingClientRect(); return r.width > 12 && r.height > 10; }
 
@@ -550,7 +551,7 @@
     svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('class', 'draw-svg');
     svg.setAttribute('width', window.innerWidth);
-    svg.setAttribute('height', Math.max(document.documentElement.scrollHeight, window.innerHeight));
+    svg.setAttribute('height', window.innerHeight);
     layer.appendChild(svg);
     document.body.appendChild(layer);
     for (var i = 0; i < POOL; i++) {
@@ -568,12 +569,12 @@
   }
 
   function startPoint(i) {
-    var W = window.innerWidth, H = window.innerHeight, s = sy();
+    var W = window.innerWidth, H = window.innerHeight;
     var a = (i / POOL) * Math.PI * 2 + Math.random() * 0.7;
     var r = Math.min(W, H) * (0.3 + Math.random() * 0.22);
     return {
       x: Math.round(clamp(W / 2 + Math.cos(a) * r * 1.15, 18, W - 34)),
-      y: Math.round(clamp(H / 2 + Math.sin(a) * r, 64, H - 56)) + s
+      y: Math.round(clamp(H / 2 + Math.sin(a) * r, 64, H - 56))
     };
   }
 
@@ -655,108 +656,101 @@
     return done(a).then(function () { if (box.parentNode) box.parentNode.removeChild(box); });
   }
 
-  function lane(cur, list, idx) {
-    var i = 0;
-    function step() {
-      if (i >= list.length) { cur.classList.remove('on'); return Promise.resolve(); }
-      var el = list[i++];
-      if (!el.classList.contains('dt-hide')) return step();
-      var r = drect(el), pad = 6;
-      var x0 = Math.round(r.x - pad), y0 = Math.round(r.y - pad);
-      var x1 = Math.round(r.x + r.w + pad), y1 = Math.round(r.y + r.h + pad);
-      if (x1 - x0 < 30 || y1 - y0 < 18) { el.classList.remove('dt-hide'); return step(); }
-      var cx = Math.round((x0 + x1) / 2), cy = Math.round((y0 + y1) / 2);
-      return move(cur, { x: x0, y: y0 }, 280 + Math.random() * 150)
-        .then(function () {
-          var box = makeBox(x0, y0, x1, y1);
-          var dur = Math.round(Math.max(280, Math.min(560, (2 * ((x1 - x0) + (y1 - y0))) * 0.32)));
-          var ba = box.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }],
-            { duration: dur, easing: 'cubic-bezier(.32,.7,.24,1)', fill: 'forwards' });
-          return Promise.all([drag(cur, x0, y0, x1, y1, dur), done(ba)]).then(function () { return box; });
-        })
-        .then(function (box) {
-          return move(cur, { x: cx, y: cy }, 170)
-            .then(function () { return click(cur, cx, cy); })
-            .then(function () {
-              el.classList.remove('dt-hide');
-              setTimeout(function () { fadeBox(box); }, 240);
-              return wait(40);
-            });
-        })
-        .then(step);
-    }
-    try {
-      place(cur, startPoint(idx));
-      cur.classList.add('on');
-      return step().catch(function (e) {
-        list.forEach(function (el) { el.classList.remove('dt-hide'); });
-        cur.classList.remove('on');
-      });
-    } catch (e) {
-      list.forEach(function (el) { el.classList.remove('dt-hide'); });
+  /* ---- one element at a time: only the part that is on screen gets drawn ---- */
+  var jobs = [], free = [], busy = 0, parkTimer = null;
+
+  function drawOne(cur, el) {
+    if (!el.classList.contains('dt-hide')) return Promise.resolve();
+    var r = drect(el), pad = 6;
+    var x0 = Math.round(r.x - pad), y0 = Math.round(r.y - pad);
+    var x1 = Math.round(r.x + r.w + pad), y1 = Math.round(r.y + r.h + pad);
+    if ((r.y + r.h) < 4 || x1 - x0 < 30 || y1 - y0 < 18) {
+      el.classList.remove('dt-hide');
       return Promise.resolve();
     }
-  }
-
-  function runGroup(g) {
-    ensureLayer();
-    var targets = g.targets.filter(function (el) { return el.classList.contains('dt-hide'); });
-    if (!targets.length) return Promise.resolve();
-    var n = Math.min(POOL, targets.length);
-    var lanes = [], i;
-    for (i = 0; i < n; i++) lanes.push([]);
-    targets.forEach(function (el, k) { lanes[k % n].push(el); });
-    return Promise.all(lanes.map(function (list, k) { return lane(cursors[k], list, k); }));
-  }
-
-  var queue = [], running = false;
-
-  function cleanup() {
-    if (running || queue.length || !layer) return;
-    if (layer.parentNode) layer.parentNode.removeChild(layer);
-    layer = null; svg = null; cursors = [];
-  }
-
-  function pump() {
-    if (running || !queue.length) { if (!queue.length) setTimeout(cleanup, 2200); return; }
-    var g = queue.shift();
-    if (g.t0) {
-      var waited = Date.now() - g.t0;
-      var rr = g.el.getBoundingClientRect();
-      var vh = window.innerHeight;
-      var inView = rr.bottom > vh * 0.02 && rr.top < vh * 0.98;
-      if (waited > 3600 || (waited > 1200 && !inView)) {
-        g.targets.forEach(function (el) { el.classList.remove('dt-hide'); });
-        setTimeout(pump, 60);
-        return;
-      }
-    }
-    running = true;
-    var guard = setTimeout(function () {
-      g.targets.forEach(function (el) { el.classList.remove('dt-hide'); });
-    }, 5000);
-    runGroup(g).then(function () { clearTimeout(guard); running = false; setTimeout(pump, 140); },
-      function () {
-        clearTimeout(guard);
-        g.targets.forEach(function (el) { el.classList.remove('dt-hide'); });
-        running = false;
-        setTimeout(pump, 140);
+    var cx = Math.round((x0 + x1) / 2), cy = Math.round((y0 + y1) / 2);
+    cur.classList.add('on');
+    return move(cur, { x: x0, y: y0 }, 250 + Math.random() * 150)
+      .then(function () {
+        var box = makeBox(x0, y0, x1, y1);
+        var dur = Math.round(Math.max(260, Math.min(520, (2 * ((x1 - x0) + (y1 - y0))) * 0.30)));
+        var ba = box.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }],
+          { duration: dur, easing: 'cubic-bezier(.32,.7,.24,1)', fill: 'forwards' });
+        return Promise.all([drag(cur, x0, y0, x1, y1, dur), done(ba)]).then(function () { return box; });
+      })
+      .then(function (box) {
+        return move(cur, { x: cx, y: cy }, 160)
+          .then(function () { return click(cur, cx, cy); })
+          .then(function () {
+            el.classList.remove('dt-hide');
+            setTimeout(function () { fadeBox(box); }, 460);
+            return wait(30);
+          });
       });
   }
 
-  function enqueue(g) { g.t0 = Date.now(); queue.push(g); pump(); }
+  /* after the last element is drawn the cursors stay on screen, gathered
+     bottom-right, and fly out again from there when the next part is drawn */
+  function park() {
+    if (busy || jobs.length) return Promise.resolve();
+    var W = window.innerWidth, H = window.innerHeight;
+    return Promise.all(cursors.map(function (c, i) {
+      var col = i % 4, row = Math.floor(i / 4);
+      return move(c, {
+        x: Math.round(W - 44 - col * 17 - row * 9),
+        y: Math.round(H - 58 - row * 17 - col * 3)
+      }, 420);
+    }));
+  }
+
+  function dispatch() {
+    if (jobs.length) ensureLayer();
+    if (!free.length && !busy) free = cursors.slice();
+    while (free.length && jobs.length) {
+      (function (cur, job) {
+        busy++;
+        drawOne(cur, job.el).then(function () {
+          clearTimeout(job.guard); busy--; free.push(cur); dispatch();
+        }, function () {
+          clearTimeout(job.guard); job.el.classList.remove('dt-hide'); busy--; free.push(cur); dispatch();
+        });
+      })(free.pop(), jobs.shift());
+    }
+    if (!busy && !jobs.length) { clearTimeout(parkTimer); parkTimer = setTimeout(park, 320); }
+  }
+
+  function enqueueEl(el) {
+    if (!el.classList.contains('dt-hide') || el._pfQ) return;
+    el._pfQ = true;
+    var job = { el: el };
+    job.guard = setTimeout(function () { el.classList.remove('dt-hide'); }, 9000);
+    jobs.push(job);
+    dispatch();
+  }
+
+  /* anything the reader has already scrolled past is shown, never animated */
+  function sweepPassed() {
+    all.forEach(function (el) {
+      if (!el.classList.contains('dt-hide')) return;
+      if (el.getBoundingClientRect().bottom < 0) el.classList.remove('dt-hide');
+    });
+  }
+
+  var heroEls = groups.length && groups[0].el === hero ? groups[0].targets : [];
+  var heroDelay = groups.length && groups[0].el === hero ? (groups[0].delay || 0) : 0;
 
   var io = new IntersectionObserver(function (entries) {
     entries.forEach(function (en) {
       if (!en.isIntersecting) return;
       io.unobserve(en.target);
-      var g = en.target._pfg;
-      if (!g || g.queued) return;
-      g.queued = true;
-      if (g.delay) setTimeout(function () { enqueue(g); }, g.delay);
-      else enqueue(g);
+      var el = en.target;
+      var d = heroEls.indexOf(el) > -1 ? heroDelay : 0;
+      if (d) setTimeout(function () { enqueueEl(el); }, d);
+      else enqueueEl(el);
     });
-  }, { rootMargin: '0px 0px 0px 0px', threshold: 0 });
+  }, { rootMargin: '0px 0px -6% 0px', threshold: 0 });
 
-  groups.forEach(function (g) { io.observe(g.el); });
+  all.forEach(function (el) { io.observe(el); });
+  window.addEventListener('scroll', sweepPassed, { passive: true });
+  setTimeout(sweepPassed, 800);
 })();
