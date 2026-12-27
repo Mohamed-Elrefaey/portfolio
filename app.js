@@ -694,10 +694,12 @@
   function park() {
     if (busy || jobs.length) return Promise.resolve();
     var W = window.innerWidth, H = window.innerHeight;
+    var rtl = document.documentElement.dir === 'rtl';
     return Promise.all(cursors.map(function (c, i) {
       var col = i % 4, row = Math.floor(i / 4);
+      var dx = col * 17 + row * 9;
       return move(c, {
-        x: Math.round(W - 44 - col * 17 - row * 9),
+        x: Math.round(rtl ? W - 44 - dx : 44 + dx),
         y: Math.round(H - 58 - row * 17 - col * 3)
       }, 420);
     }));
