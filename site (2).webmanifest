@@ -1,0 +1,14 @@
+{
+  "name": "محمد الرفاعي — مطوّر Flutter",
+  "short_name": "الرفاعي",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0a0b09",
+  "theme_color": "#0a0b09",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" }
+  ]
+}
