@@ -1,0 +1,34 @@
+name: Deploy preview to Surge
+
+on:
+  push:
+    branches: [preview]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Remove repo files from the deploy
+        run: rm -rf .git .github README.md
+
+      - name: Pull binary assets that live on the site
+        run: |
+          for f in assets/graduation-certificate.jpg; do
+            if [ ! -f "$f" ]; then
+              mkdir -p "$(dirname "$f")"
+              curl -fsSL "https://mohamedelrefaey.surge.sh/$f" -o "$f"
+            fi
+          done
+
+      - name: Publish preview to Surge
+        env:
+          SURGE_LOGIN: ${{ secrets.SURGE_LOGIN }}
+          SURGE_TOKEN: ${{ secrets.SURGE_TOKEN }}
+        run: npx --yes surge@latest ./ portfolio-preview.surge.sh
