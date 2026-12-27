@@ -984,3 +984,73 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
   margin-top:.45rem;font-family:var(--f-mono);font-size:.6rem;letter-spacing:.09em;
   text-transform:uppercase;color:var(--muted);text-align:end;line-height:1.5;
 }
+
+/* ---------- whatsapp ---------- */
+.wa-wrap{
+  margin-top:clamp(1.8rem,4.4vw,3rem);padding-top:clamp(1.5rem,3.6vw,2.4rem);
+  border-top:1px solid var(--line);
+}
+.wa-head{display:flex;gap:.9rem;align-items:flex-start;margin-bottom:1.5rem}
+.wa-badge{
+  flex:0 0 auto;width:2.6rem;height:2.6rem;border-radius:50%;
+  display:grid;place-items:center;background:#25d366;color:#062b14;
+  box-shadow:0 12px 26px -14px rgba(37,211,102,.9);
+}
+.wa-badge svg{width:1.35rem;height:1.35rem}
+.wa-title{font-family:var(--f-display);font-weight:700;font-size:clamp(1.05rem,2.4vw,1.45rem);line-height:1.35}
+.wa-sub{color:var(--muted);font-size:.92rem;margin-top:.3rem;max-width:54ch}
+.wa-form{display:grid;gap:1.15rem}
+.wa-row{display:grid;grid-template-columns:1fr 1fr;gap:1.15rem}
+.wa-field{display:grid;gap:.45rem;min-width:0}
+.wa-lbl{font-family:var(--f-mono);font-size:.64rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.wa-field input,.wa-field textarea{
+  width:100%;background:transparent;color:var(--ink);border:0;border-bottom:1px solid var(--line);
+  border-radius:0;padding:.65rem .1rem;font-family:var(--f-display);font-size:1rem;
+  transition:border-color .25s ease,background .25s ease;
+}
+.wa-field input:focus,.wa-field textarea:focus{outline:none;border-color:var(--accent);background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.wa-field textarea{resize:vertical;min-height:6.4rem;line-height:1.65}
+.wa-field input::placeholder,.wa-field textarea::placeholder{color:color-mix(in srgb,var(--muted) 80%,transparent)}
+.wa-field.bad input,.wa-field.bad textarea{border-color:#d1452b}
+.wa-err{font-size:.78rem;color:#d1452b}
+.wa-err:empty{display:none}
+.wa-actions{display:flex;flex-wrap:wrap;align-items:center;gap:1rem}
+.wa-note{color:var(--muted);font-size:.78rem;max-width:40ch}
+.wa-confirm{
+  border:1px solid var(--line);border-radius:var(--radius);
+  padding:clamp(1rem,2.8vw,1.7rem);background:color-mix(in srgb,var(--ink) 4%,transparent);
+}
+.wa-confirm-k{font-family:var(--f-mono);font-size:.64rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+.wa-preview{
+  white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--f-body);font-size:.98rem;line-height:1.75;
+  color:var(--ink-soft);margin:.75rem 0 1.25rem;
+}
+.btn-ghost{
+  background:transparent;border:1px solid var(--line);color:var(--ink);
+}
+.btn-ghost:hover{border-color:var(--accent);color:var(--accent)}
+.wa-live:empty{display:none}
+.wa-fab{
+  position:fixed;z-index:70;
+  inset-block-end:max(1rem,env(safe-area-inset-bottom));
+  inset-inline-end:1rem;
+  display:inline-flex;align-items:center;gap:.5rem;
+  padding:.7rem 1rem;border-radius:999px;
+  background:#25d366;color:#062b14;text-decoration:none;
+  font-family:var(--f-mono);font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;
+  box-shadow:0 18px 40px -18px rgba(0,0,0,.6);
+  opacity:0;transform:translateY(14px) scale(.96);pointer-events:none;
+  transition:opacity .3s ease,transform .3s ease,background .2s ease;
+}
+.wa-fab.on{opacity:1;transform:none;pointer-events:auto}
+.wa-fab:hover{background:#1fbe5b}
+.wa-fab svg{width:1.25rem;height:1.25rem;display:block}
+@media (max-width:700px){
+  .wa-row{grid-template-columns:1fr}
+  .wa-fab{padding:0;width:3.35rem;height:3.35rem;justify-content:center}
+  .wa-fab-t{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .wa-fab{transition:none}
+}
+.wa-form[hidden],.wa-confirm[hidden]{display:none!important}

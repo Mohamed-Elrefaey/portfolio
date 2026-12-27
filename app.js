@@ -322,3 +322,160 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && lb.classList.contains('on')) closeLb(); });
   }
 })();
+
+/* ---------------- WhatsApp button + form ---------------- */
+(function () {
+  var PHONE = '201100508108';
+  var form = document.getElementById('waForm');
+  var fab = document.getElementById('waFab');
+  if (!form && !fab) return;
+
+  function isAr() { return document.documentElement.lang !== 'en'; }
+
+  var T = {
+    ar: {
+      errName: 'اكتب اسمك',
+      errNameShort: 'الاسم لازم يبقى حرفين على الأقل',
+      errEmail: 'الإيميل مش مظبوط — ناقص @ أو الدومين',
+      errMsg: 'اكتب رسالتك',
+      errMsgShort: 'اكتب تفاصيل أكتر شوية (10 حروف على الأقل)',
+      hello: 'مرحبًا محمد، أنا ',
+      mail: 'الإيميل: ',
+      ready: 'الرسالة جاهزة تحت. راجعها، وبعدين افتح واتساب وابعت.',
+      fab: 'أهلاً محمد، شفت البورتفوليو وحابب أتكلم عن شغل.'
+    },
+    en: {
+      errName: 'Please write your name',
+      errNameShort: 'Name needs at least 2 characters',
+      errEmail: "That email doesn't look right",
+      errMsg: 'Please write your message',
+      errMsgShort: 'A bit more detail please (10 characters minimum)',
+      hello: 'Hi Mohamed, my name is ',
+      mail: 'Email: ',
+      ready: 'Your message is ready below. Check it, then open WhatsApp and send.',
+      fab: 'Hi Mohamed, I saw your portfolio and would like to talk about a project.'
+    }
+  };
+  function t() { return isAr() ? T.ar : T.en; }
+
+  /* ---- floating button ---- */
+  var contact = document.getElementById('contact');
+  function setFabHref() {
+    if (!fab) return;
+    fab.href = 'https://wa.me/' + PHONE + '?text=' + encodeURIComponent(t().fab);
+    var label = isAr() ? fab.getAttribute('aria-label') : fab.getAttribute('data-en-aria');
+    if (label) fab.setAttribute('aria-label', label);
+  }
+  function updateFab() {
+    if (!fab) return;
+    var y = window.pageYOffset || document.documentElement.scrollTop || 0;
+    var vh = window.innerHeight || document.documentElement.clientHeight;
+    var show = y > vh * 0.6;
+    if (show && contact) {
+      var r = contact.getBoundingClientRect();
+      if (r.top < vh * 0.9 && r.bottom > 0) show = false;      /* never over the contact block */
+    }
+    var doc = document.documentElement;
+    if (show && y + vh > doc.scrollHeight - 150) show = false; /* never over the footer */
+    fab.classList.toggle('on', show);
+  }
+  if (fab) {
+    setFabHref();
+    window.addEventListener('scroll', updateFab, { passive: true });
+    window.addEventListener('resize', updateFab);
+    updateFab();
+  }
+
+  /* ---- form ---- */
+  if (form) {
+    var nameEl = document.getElementById('waName');
+    var mailEl = document.getElementById('waEmail');
+    var msgEl = document.getElementById('waMsg');
+    var nameF = document.getElementById('waNameField');
+    var mailF = document.getElementById('waEmailField');
+    var msgF = document.getElementById('waMsgField');
+    var nameE = document.getElementById('waNameErr');
+    var mailE = document.getElementById('waEmailErr');
+    var msgE = document.getElementById('waMsgErr');
+    var confirm = document.getElementById('waConfirm');
+    var preview = document.getElementById('waPreview');
+    var go = document.getElementById('waGo');
+    var back = document.getElementById('waBack');
+    var live = document.getElementById('waLive');
+    var submitBtn = document.getElementById('waSubmit');
+
+    function fail(field, errEl, text) {
+      field.classList.add('bad');
+      errEl.textContent = text;
+      field.querySelector('input,textarea').setAttribute('aria-invalid', 'true');
+    }
+    function clear(field, errEl) {
+      field.classList.remove('bad');
+      errEl.textContent = '';
+      field.querySelector('input,textarea').removeAttribute('aria-invalid');
+    }
+    [nameEl, mailEl, msgEl].forEach(function (el, i) {
+      var f = [nameF, mailF, msgF][i], e = [nameE, mailE, msgE][i];
+      el.addEventListener('input', function () { if (f.classList.contains('bad')) clear(f, e); });
+    });
+
+    function build(name, mail, msg) {
+      var s = t().hello + name + '.\n\n' + msg;
+      if (mail) s += '\n\n' + t().mail + mail;
+      return s;
+    }
+
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var name = (nameEl.value || '').trim().replace(/\s+/g, ' ');
+      var mail = (mailEl.value || '').trim();
+      var msg = (msgEl.value || '').trim();
+      var firstBad = null;
+
+      clear(nameF, nameE); clear(mailF, mailE); clear(msgF, msgE);
+
+      if (!name) { fail(nameF, nameE, t().errName); firstBad = firstBad || nameEl; }
+      else if (name.length < 2) { fail(nameF, nameE, t().errNameShort); firstBad = firstBad || nameEl; }
+
+      if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) { fail(mailF, mailE, t().errEmail); firstBad = firstBad || mailEl; }
+
+      if (!msg) { fail(msgF, msgE, t().errMsg); firstBad = firstBad || msgEl; }
+      else if (msg.length < 10) { fail(msgF, msgE, t().errMsgShort); firstBad = firstBad || msgEl; }
+
+      if (firstBad) { firstBad.focus(); return; }
+
+      var text = build(name, mail, msg);
+      preview.textContent = text;
+      go.href = 'https://wa.me/' + PHONE + '?text=' + encodeURIComponent(text);
+      form.hidden = true;
+      confirm.hidden = false;
+      if (live) live.textContent = t().ready;
+      go.focus();
+      if (confirm.scrollIntoView) confirm.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+
+    if (back) back.addEventListener('click', function () {
+      confirm.hidden = true;
+      form.hidden = false;
+      if (live) live.textContent = '';
+      msgEl.focus();
+    });
+  }
+
+  /* ---- keep placeholders and JS text in sync with the language toggle ---- */
+  var phNodes = Array.prototype.slice.call(document.querySelectorAll('[data-en-placeholder]'));
+  phNodes.forEach(function (el) {
+    if (!el.hasAttribute('data-ar-placeholder')) el.setAttribute('data-ar-placeholder', el.getAttribute('placeholder') || '');
+  });
+  function syncLang() {
+    phNodes.forEach(function (el) {
+      var v = isAr() ? el.getAttribute('data-ar-placeholder') : el.getAttribute('data-en-placeholder');
+      if (v != null) el.setAttribute('placeholder', v);
+    });
+    setFabHref();
+    if (form && !form.hidden) { /* errors get rebuilt on next submit */ }
+  }
+  var langBtn = document.getElementById('langBtn');
+  if (langBtn) langBtn.addEventListener('click', function () { setTimeout(syncLang, 0); });
+  syncLang();
+})();
