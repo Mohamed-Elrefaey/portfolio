@@ -1120,6 +1120,9 @@
           /* measured once more right before the box is drawn: an image that has
              just landed has already moved the element */
           var c0 = boxEdges(el);
+          /* the flight took a moment and something may have come on screen
+             under this box since: look once more, right before the pen starts */
+          if (!boxAreaClear(c0)) { return revealNow(el).then(function () { return null; }); }
           var box = makeBox(c0.x0, c0.y0, c0.x1, c0.y1);
           /* every element takes its own time: no two boxes are drawn at one speed */
           var dur = Math.round(55 + Math.random() * 35);
