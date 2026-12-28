@@ -676,28 +676,27 @@
   }
   if (!document.body || !document.body.animate) { revealAll(); return; }
 
-  /* the drawing layer is pinned to what the reader actually sees: on iOS the
-     visual viewport moves and shrinks as the address bar comes and goes, so the
-     layer and its coordinates are re-synced instead of frozen at load time */
+  /* the drawing layer sits on the layout viewport, the same space
+     getBoundingClientRect reports in, and is re-measured when the window
+     changes size instead of being frozen at load time */
   function vp() {
-    var vv = window.visualViewport;
-    if (vv && vv.width && vv.height) {
-      return { x: vv.offsetLeft || 0, y: vv.offsetTop || 0, w: vv.width, h: vv.height };
-    }
-    return { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
+    var de = document.documentElement;
+    return {
+      x: 0, y: 0,
+      w: de.clientWidth || window.innerWidth,
+      h: de.clientHeight || window.innerHeight
+    };
   }
 
   function syncLayer() {
     if (!layer || !svg) return;
     var v = vp();
-    layer.style.top = v.y + 'px';
-    layer.style.left = v.x + 'px';
+    layer.style.top = '0';
+    layer.style.left = '0';
     layer.style.width = v.w + 'px';
     layer.style.height = v.h + 'px';
     svg.setAttribute('width', Math.round(v.w));
     svg.setAttribute('height', Math.round(v.h));
-    svg.style.top = '0';
-    svg.style.left = '0';
   }
 
   function ensureLayer() {
@@ -826,9 +825,12 @@
 
   function drawOne(cur, el) {
     if (!el.classList.contains('dt-hide')) return Promise.resolve();
-    var r = drect(el), pad = 6;
-    var x0 = Math.round(r.x - pad), y0 = Math.round(r.y - pad);
-    var x1 = Math.round(r.x + r.w + pad), y1 = Math.round(r.y + r.h + pad);
+    var r = drect(el), pad = 6, v = vp();
+    /* a box is clipped to the layer, never drawn past the edge of it */
+    var x0 = Math.round(Math.max(1, r.x - pad));
+    var y0 = Math.round(Math.max(1, r.y - pad));
+    var x1 = Math.round(Math.min(v.w - 1, r.x + r.w + pad));
+    var y1 = Math.round(Math.min(v.h - 1, r.y + r.h + pad));
     if ((r.y + r.h) < 4 || x1 - x0 < 30 || y1 - y0 < 18) {
       el.classList.remove('dt-hide');
       return Promise.resolve();
