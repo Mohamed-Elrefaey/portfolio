@@ -31,7 +31,7 @@
   }
 
   var savedTheme = 'system';
-  try { savedTheme = localStorage.getItem(THEME_KEY) || 'system'; } catch (e) {}
+  try { savedTheme = localStorage.getItem(THEME_KEY) || 'light'; } catch (e) {}
   applyTheme(savedTheme, false);
 
   themeButtons.forEach(function (b) {
@@ -656,103 +656,59 @@
 })();
 
 /* ---------------- cursors draw the page (hero + on scroll) ----------------
-   The same eight cursors that write the name on the curtain carry on into the
-   page: each one flies to an element, drags a blue box around it, clicks, and
-   the element appears. Restored from the version before the painted-page pass. */
+   The words are always on screen: nothing is ever hidden, so the page can never
+   show a hole where a line of text belongs. The cursors are decoration over the
+   top of the page. A few of them drift about, and when a block comes into view
+   one of them draws a thin blue box round it and moves on. Several boxes are
+   open at the same time, in different parts of the screen, exactly the way the
+   reference recording does it. */
 (function () {
   var root = document.documentElement;
-  if (root.getAttribute('data-draw') === 'off') return;   /* missing attribute still draws */
+  if (root.getAttribute('data-draw') === 'off') return;
+  var still = false;
+  try { still = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+  if (still || !window.requestAnimationFrame || !document.body) return;
 
   var NS = 'http://www.w3.org/2000/svg';
-  var POOL = 8;          /* max cursors on screen */
-  /* every element is drawn on its own; there is no per-section cap */
-  var SEL = 'p,h1,h2,h3,h4,li,.sec-num,.sec-head,.big-line,.sec-sub,.contact-big,.row,.skill-col,.tl,' +
-            '.avail-card,.cert-card,.contact-link,.wa-wrap,.proj-title,.proj-desc,' +
-            '.proj-links,.proj-idx,.proj-kind,.fact,.fact-k,.fact-v,li>b,li>span,.row-num,.cert-year,' +
-            '.hero-status,.hero-word,.hero-person,.signature,' +
-            '.hero-role,.hero-intro,.cta,.hero-links,.reveal,.reveal-img,' +
-            /* the containers too, at every level: the big card, the cards inside
-               it, and the elements inside those */
-            '.about-grid,.about-side,.rows,.cert-stack,.contact-links,' +
-            '.cert-meta,.avail-cta,' +
-            /* the contact form: its own frame, each row, each field, its label and
-               the control itself, and the button */
-            '.wa-form,.wa-row,.wa-field,.wa-lbl,.wa-err,.wa-actions,.btn,label,input,textarea,button';
-  /* pictures and every kind of media stay exactly where they are: they are never
-     hidden and never drawn, and neither is any block that holds one */
+  var NCUR = 6;              /* cursors on screen at once */
+  var MAXOPEN = 4;           /* boxes open at the same moment */
+  var MINSTART = 150;        /* ms between the start of one box and the next */
+  var TRACE = 360;           /* ms to draw one box */
+  var HOLD = 260;            /* ms the finished box stays */
+  var FADE = 300;            /* ms the box takes to go */
+
+  var SEL = 'p,h1,h2,h3,h4,li,.sec-num,.sec-head,.sec-sub,.big-line,.contact-big,.row,.skill-col,.tl,' +
+            '.avail-card,.cert-card,.contact-link,.proj-title,.proj-desc,.proj-top,.proj-links,.tags li,' +
+            '.proj-idx,.proj-kind,.fact,.row-num,.cert-year,.hero-role,.hero-intro,.hero-meta li,' +
+            '.hero-links,.cta,.hero-person,.signature,.wa-row,.wa-lbl,.wa-field,.btn,.about-side';
   var MEDIA = 'img,picture,video,iframe,canvas,object,embed';
-  /* the project cards are furniture like the pictures: only the words inside
-     them are drawn */
   var KEEP = '.proj,.proj-body,.proj-top,.proj-shot,.stack,.proj-media';
 
-  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
-  function done(anim) {
-    if (anim && anim.finished && anim.finished.then) return anim.finished.catch(function () {});
-    return wait(0);
-  }
-  function tf(x, y, extra) { return 'translate3d(' + x + 'px,' + y + 'px,0)' + (extra || ''); }
-  function sy() { return window.scrollY || window.pageYOffset || 0; }
-  function drect(el) {
-    var r = el.getBoundingClientRect();
-    return { x: r.left + scrollLeft(), y: r.top + scrollTop(), w: r.width, h: r.height };
-  }
-  function sizeOK(el) { var r = el.getBoundingClientRect(); return r.width > 12 && r.height > 10; }
+  function rand(a, b) { return a + Math.random() * (b - a); }
+  function sx() { return window.pageXOffset || document.documentElement.scrollLeft || 0; }
+  function sy() { return window.pageYOffset || document.documentElement.scrollTop || 0; }
+  function vw() { return document.documentElement.clientWidth || window.innerWidth; }
+  function vh() { return window.innerHeight; }
+  function pageH() { return Math.max(document.documentElement.scrollHeight, window.innerHeight); }
 
-  /* ---- every element is its own job, at any depth: sections nested inside
-     sections make no difference, and a wrapper never hides its contents ---- */
   var cands = [].slice.call(document.querySelectorAll(SEL)).filter(function (el) {
     if (el.closest('.intro') || el.closest('header') || el.closest('footer') || el.closest('.no-paint')) return false;
+    if (el.closest('.draw-layer')) return false;
     if (el.matches(MEDIA) || el.matches(KEEP) || el.querySelector(MEDIA)) return false;
-    return sizeOK(el);
+    var r = el.getBoundingClientRect();
+    return r.width > 40 && r.height > 12;
   });
-  /* every level is drawn, not only the leaves: a big card gets its own box,
-     each card inside it gets its own, and each element inside that too.
-     Document order already runs parent before child, so a container is drawn
-     before anything it holds. */
-  var all = cands;
-  if (!all.length) return;
+  if (!cands.length) return;
 
-  all.forEach(function (el) {
-    el.classList.add('dt', 'dt-hide');
-    el.classList.remove('reveal', 'reveal-img');
-  });
+  /* nothing is hidden any more: whatever is in the page shows from the start */
+  var hidden = document.querySelectorAll('.dt-hide');
+  for (var h = 0; h < hidden.length; h++) hidden[h].classList.remove('dt-hide');
 
-  var layer = null, svg = null, cursors = [];
-  var introPlayed = root.getAttribute('data-intro') !== 'none';
+  var layer = null, svg = null, curs = [], open = 0, lastStart = 0, started = false;
 
-  function revealAll() {
-    /* the words are shown, but the layer and the eight cursors stay: they are
-       part of the page, and a slow start must not turn into "all at once" */
-    all.forEach(function (el) { el.classList.remove('dt-hide'); });
-  }
-  if (!document.body || !document.body.animate) { revealAll(); return; }
-
-  /* everything is drawn in page coordinates: the layer scrolls with the page,
-     so nothing depends on the address bar or on any viewport behaviour */
-  function scrollLeft() { return window.pageXOffset || document.documentElement.scrollLeft || 0; }
-  function scrollTop() { return window.pageYOffset || document.documentElement.scrollTop || 0; }
-  function pageSize() {
-    var de = document.documentElement;
-    return {
-      w: de.clientWidth || window.innerWidth,
-      h: Math.max(de.scrollHeight, window.innerHeight)
-    };
-  }
-
-  function syncLayer() {
-    if (!layer || !svg) return;
-    var v = pageSize();
-    layer.style.top = '0';
-    layer.style.left = '0';
-    layer.style.width = v.w + 'px';
-    layer.style.height = v.h + 'px';
-    svg.setAttribute('width', Math.round(v.w));
-    svg.setAttribute('height', Math.round(v.h));
-  }
-
-  function ensureLayer() {
-    if (layer) { syncLayer(); return; }
+  function ensure() {
+    if (layer) { sync(); return; }
     layer = document.createElement('div');
     layer.className = 'draw-layer';
     layer.setAttribute('aria-hidden', 'true');
@@ -760,185 +716,104 @@
     svg.setAttribute('class', 'draw-svg');
     layer.appendChild(svg);
     document.body.appendChild(layer);
-    syncLayer();
-    for (var i = 0; i < POOL; i++) {
-      var c = document.createElement('div');
-      c.className = 'draw-cur';
-      c.innerHTML = '<svg viewBox="0 0 20 26" aria-hidden="true"><path d="M2.3 1.7 L2.3 21.1 L7.4 16.3 L10.6 23.5 L13.8 22.1 L10.7 15.1 L17.5 14.7 Z"/></svg>';
-      layer.appendChild(c);
-      cursors.push(c);
+    sync();
+    for (var i = 0; i < NCUR; i++) {
+      var el = document.createElement('div');
+      el.className = 'draw-cur on';
+      el.innerHTML = '<svg class="draw-tw" viewBox="0 0 240 240" aria-hidden="true"><polyline class="draw-trail" points=""/></svg>' +
+                     '<svg class="draw-ar" viewBox="0 0 20 26" aria-hidden="true"><path d="M2.3 1.7 L2.3 21.1 L7.4 16.3 L10.6 23.5 L13.8 22.1 L10.7 15.1 L17.5 14.7 Z"/></svg>' +
+                     '<span class="draw-dot"></span>';
+      layer.appendChild(el);
+      var trail = el.querySelector('.draw-trail');
+      var c = {
+        el: el, trail: trail,
+        x: rand(vw() * 0.2, vw() * 0.8) + sx(),
+        y: rand(vh() * 0.2, vh() * 0.8) + sy(),
+        vx: 0, vy: 0,
+        tx: 0, ty: 0,
+        pts: [], next: 0, busy: false, path: null
+      };
+      c.tx = c.x; c.ty = c.y;
+      el.style.transform = 'translate3d(' + c.x + 'px,' + c.y + 'px,0)';
+      curs.push(c);
+      wander(c, true);
     }
-    /* all eight cursors are always on screen: the ones with no work wait in the
-       corner, the others fly off to their element */
-    cursors.forEach(function (c, i) {
-      place(c, parkSpot(i));
-      c.classList.add('on');
-    });
   }
 
-  function place(cur, p) {
-    cur._x = p.x; cur._y = p.y;
-    cur.style.transform = tf(p.x, p.y);
+  function sync() {
+    if (!layer || !svg) return;
+    var w = vw(), h = pageH();
+    layer.style.width = w + 'px';
+    layer.style.height = h + 'px';
+    svg.setAttribute('width', Math.round(w));
+    svg.setAttribute('height', Math.round(h));
   }
 
-  function startPoint(i) {
-    var W = window.innerWidth, H = window.innerHeight;
-    var a = (i / POOL) * Math.PI * 2 + Math.random() * 0.7;
-    var r = Math.min(W, H) * (0.3 + Math.random() * 0.22);
-    return {
-      x: Math.round(clamp(W / 2 + Math.cos(a) * r * 1.15, 18, W - 34)),
-      y: Math.round(clamp(H / 2 + Math.sin(a) * r, 64, H - 56))
-    };
+  /* an idle cursor picks a fresh spot somewhere on the screen it is looking at */
+  function wander(c, now) {
+    if (c.busy) return;
+    var t = performance.now();
+    if (!now && t < c.next) return;
+    c.next = t + rand(1100, 2600);
+    var top = sy() + vh() * 0.12, bottom = sy() + vh() * 0.86;
+    var left = vw() * 0.06, right = vw() * 0.86;
+    c.tx = rand(left, right);
+    c.ty = rand(top, bottom);
   }
 
-  /* curved flight (quadratic bezier sampled into keyframes) */
-  function curveFrames(from, to) {
-    var dx = to.x - from.x, dy = to.y - from.y;
-    var len = Math.sqrt(dx * dx + dy * dy) || 1;
-    var bend = Math.min(150, len * 0.24) * (Math.random() < 0.5 ? -1 : 1);
-    var cx = (from.x + to.x) / 2 + (-dy / len) * bend;
-    var cy = (from.y + to.y) / 2 + (dx / len) * bend;
-    var fr = [];
-    for (var i = 0; i <= 16; i++) {
-      var t = i / 16, u = 1 - t;
-      fr.push({ transform: tf(
-        (u * u * from.x + 2 * u * t * cx + t * t * to.x).toFixed(1),
-        (u * u * from.y + 2 * u * t * cy + t * t * to.y).toFixed(1)
-      ) });
+  function point(c) {
+    c.pts.push([c.x, c.y]);
+    var total = 0, i = c.pts.length - 1;
+    while (i > 0 && total < 100 && c.pts.length - i < 44) {
+      var dx = c.pts[i][0] - c.pts[i - 1][0], dy = c.pts[i][1] - c.pts[i - 1][1];
+      total += Math.sqrt(dx * dx + dy * dy);
+      i--;
     }
-    return fr;
-  }
-
-  function move(cur, to, dur) {
-    var from = { x: cur._x || 0, y: cur._y || 0 };
-    var a = cur.animate(curveFrames(from, to), { duration: dur, easing: 'cubic-bezier(.4,0,.22,1)', fill: 'forwards' });
-    cur._anim = a;
-    return done(a).then(function () {
-      cur._anim = null;
-      place(cur, to);
-      try { a.cancel(); } catch (e) {}
-    });
-  }
-
-  /* no pathLength and no dashes: the path itself is grown frame by frame, so
-     every engine draws the same line (Safari ignores pathLength for dashes) */
-  function makeBox(x0, y0, x1, y1) {
-    var p = document.createElementNS(NS, 'path');
-    p.setAttribute('class', 'draw-box');
-    p.setAttribute('d', 'M' + x0 + ' ' + y0);
-    svg.appendChild(p);
-    return p;
-  }
-
-  /* cursor drags the selection frame corner to corner */
-  function drag(cur, x0, y0, x1, y1, dur) {
-    var a = cur.animate([
-      { transform: tf(x0, y0) },
-      { transform: tf(x1, y0) },
-      { transform: tf(x1, y1) },
-      { transform: tf(x0, y1) },
-      { transform: tf(x0, y0) }
-    ], { duration: dur, easing: 'cubic-bezier(.36,.68,.24,1)', fill: 'forwards' });
-    cur._anim = a;
-    return done(a).then(function () {
-      cur._anim = null;
-      place(cur, { x: x0, y: y0 });
-      try { a.cancel(); } catch (e) {}
-    });
-  }
-
-  function click(cur, x, y) {
-    var rp = document.createElement('div');
-    rp.className = 'draw-ripple';
-    rp.style.left = x + 'px';
-    rp.style.top = y + 'px';
-    layer.appendChild(rp);
-    var a = rp.animate([{ transform: 'scale(.25)', opacity: .9 }, { transform: 'scale(1.6)', opacity: 0 }],
-      { duration: 300, easing: 'cubic-bezier(.2,.7,.3,1)' });
-    var b = cur.animate([
-      { transform: tf(x, y) + ' scale(1)' },
-      { transform: tf(x, y) + ' scale(.84)' },
-      { transform: tf(x, y) + ' scale(1)' }
-    ], { duration: 190, easing: 'ease-out', fill: 'forwards' });
-    cur._anim = b;
-    return Promise.all([done(a), done(b)]).then(function () {
-      cur._anim = null;
-      if (rp.parentNode) rp.parentNode.removeChild(rp);
-      place(cur, { x: x, y: y });
-      try { b.cancel(); } catch (e) {}
-    });
-  }
-
-  function fadeBox(box) {
-    var a = box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 340, easing: 'ease' });
-    return done(a).then(function () { if (box.parentNode) box.parentNode.removeChild(box); });
-  }
-
-  /* ---- one element at a time: only the part that is on screen gets drawn ---- */
-  var jobs = [], free = [], busy = 0, parkTimer = null;
-  var gen = 0, lastProgress = Date.now();
-
-  /* the viewport changed: whatever was being drawn is dropped, every box is
-     wiped, and the queue starts again from fresh measurements */
-  function cancelDraws() {
-    gen++;
-    if (svg) {
-      var bs = svg.querySelectorAll('.draw-box');
-      for (var i = 0; i < bs.length; i++) if (bs[i].parentNode) bs[i].parentNode.removeChild(bs[i]);
+    if (i > 0) c.pts.splice(0, i);
+    var s = '', ox = c.x - 200, oy = c.y - 200;
+    for (var k = 0; k < c.pts.length; k++) {
+      s += (c.pts[k][0] - ox).toFixed(1) + ',' + (c.pts[k][1] - oy).toFixed(1) + ' ';
     }
-    jobs.length = 0;
-    batchStart = 0; gateAt = 0; turnAt = 0; revAt = 0;
-    clearTimeout(parkTimer);
-    all.forEach(function (el) { el._pfQ = false; });
-    lastProgress = Date.now();
+    c.trail.setAttribute('points', s);
   }
 
-  /* everything hidden that is on screen right now is shown, without a drawing */
-  function revealInViewNow() {
-    all.forEach(function (el) {
-      if (el.classList.contains('dt-hide') && inView(el)) el.classList.remove('dt-hide');
-    });
+  /* one spring, the same for every cursor: the arrow glides, it never jumps */
+  function frame() {
+    var t = performance.now();
+    for (var i = 0; i < curs.length; i++) {
+      var c = curs[i];
+      if (c.path) continue;              /* a cursor drawing a box is placed by hand */
+      wander(c);
+      var dx = c.tx - c.x, dy = c.ty - c.y;
+      c.vx = (c.vx + dx * 0.055) * 0.86;
+      c.vy = (c.vy + dy * 0.055) * 0.86;
+      if (Math.abs(dx) < 0.6 && Math.abs(dy) < 0.6 && Math.abs(c.vx) < 0.05) {
+        c.x += dx; c.y += dy; c.vx = 0; c.vy = 0;
+      } else {
+        c.x += c.vx; c.y += c.vy;
+      }
+      c.x = clamp(c.x, 2, vw() - 22);
+      c.el.style.transform = 'translate3d(' + c.x.toFixed(1) + 'px,' + c.y.toFixed(1) + 'px,0)';
+      point(c);
+    }
+    window.requestAnimationFrame(frame);
   }
 
-  /* every hidden element that is on screen right now goes back in the queue */
-  function queueInView() {
-    all.forEach(function (el) {
-      if (el.classList.contains('dt-hide') && inView(el)) enqueueEl(el);
-    });
+  /* ---- one box round one block ---- */
+  function edges(el) {
+    var r = el.getBoundingClientRect(), pad = 6;
+    var x0 = r.left + sx() - pad, y0 = r.top + sy() - pad;
+    var x1 = r.left + sx() + r.width + pad, y1 = r.top + sy() + r.height + pad;
+    x0 = Math.max(2, x0); y0 = Math.max(2, y0);
+    x1 = Math.min(vw() - 2, x1); y1 = Math.min(pageH() - 2, y1);
+    return { x0: x0, y0: y0, x1: x1, y1: y1 };
   }
-
-  /* only what is actually on screen counts: on a phone the visual viewport is
-     smaller than the layout viewport, and an element hidden behind the bottom
-     bar is not on screen */
-  function viewBox() {
-    var vv = window.visualViewport;
-    return vv
-      ? { top: vv.offsetTop || 0, h: vv.height, w: vv.width }
-      : { top: 0, h: window.innerHeight, w: window.innerWidth };
-  }
-  function inView(el) {
-    var r = el.getBoundingClientRect();
-    var v = viewBox();
-    return r.width > 0 && r.height > 0 && r.bottom > v.top + 4 && r.top < v.top + v.h && r.left < v.w;
-  }
-
-  function boxEdges(el) {
-    var r = drect(el), pad = 6, v = pageSize();
-    return {
-      x0: Math.round(Math.max(1, r.x - pad)),
-      y0: Math.round(Math.max(1, r.y - pad)),
-      x1: Math.round(Math.min(v.w - 1, r.x + r.w + pad)),
-      y1: Math.round(Math.min(v.h - 1, r.y + r.h + pad))
-    };
-  }
-
-  /* the part of the rectangle already drawn, walked clockwise from its top-left */
-  function boxPath(b, t) {
+  function pathTo(b, t) {
     var w = b.x1 - b.x0, h = b.y1 - b.y0;
-    var rem = 2 * (w + h) * t;
-    var x = b.x0, y = b.y0, d = 'M' + x + ' ' + y;
+    var rem = 2 * (w + h) * t, x = b.x0, y = b.y0;
+    var d = 'M' + x.toFixed(1) + ' ' + y.toFixed(1);
     var segs = [[b.x1, b.y0, w], [b.x1, b.y1, h], [b.x0, b.y1, w], [b.x0, b.y0, h]];
-    for (var i = 0; i < segs.length && rem > 0.5; i++) {
+    for (var i = 0; i < segs.length && rem > 0.4; i++) {
       var sg = segs[i], len = sg[2];
       if (len <= 0) continue;
       var take = Math.min(len, rem);
@@ -949,603 +824,129 @@
     }
     return { d: d, x: x, y: y };
   }
+  function freeCursor() {
+    var pool = curs.filter(function (c) { return !c.busy; });
+    if (!pool.length) return null;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
 
-  /* the pen follows the element: every frame the box and the cursor are placed
-     from the element's rect as it is right now, so scrolling with the pen on it
-     keeps the box on the element */
-  function traceBox(cur, el, box, dur, g) {
-    var t0 = performance.now();
-    return new Promise(function (resolve) {
-      function step(now) {
-        /* the viewport changed under the pen: this box is already gone */
-        if (g !== undefined && g !== gen) { resolve(); return; }
-        var p = Math.min(1, (now - t0) / dur);
-        var e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-        var b = boxEdges(el);
-        var q = boxPath(b, e);
-        box.setAttribute('d', q.d);
-        place(cur, { x: q.x, y: q.y });
-        if (p < 1) requestAnimationFrame(step); else resolve();
+  function drawBox(el) {
+    if (el._drawn) return;
+    el._drawn = true;
+    if (open >= MAXOPEN) return;
+    var now = performance.now();
+    if (now - lastStart < MINSTART) return;
+    var c = freeCursor();
+    if (!c) return;
+    var b = edges(el);
+    if (b.x1 - b.x0 < 24 || b.y1 - b.y0 < 14) return;
+    lastStart = now; open++;
+    c.busy = true;
+    c.path = document.createElementNS(NS, 'path');
+    c.path.setAttribute('class', 'draw-box');
+    svg.appendChild(c.path);
+    /* the arrow goes to the top-left corner first, then drags the frame round */
+    c.tx = b.x0; c.ty = b.y0;
+    var t0 = 0;
+    function step(ts) {
+      if (!t0) t0 = ts;
+      var fly = Math.min(1, (ts - t0) / 320);
+      if (fly < 1) {
+        /* glide in, then hand over to the frame */
+        c.x += (b.x0 - c.x) * 0.22;
+        c.y += (b.y0 - c.y) * 0.22;
+        c.el.style.transform = 'translate3d(' + c.x.toFixed(1) + 'px,' + c.y.toFixed(1) + 'px,0)';
+        point(c);
+        window.requestAnimationFrame(step);
+        return;
       }
-      requestAnimationFrame(step);
-    });
-  }
-
-  /* an element that is not on screen goes back to waiting for a scroll. The
-     observer is not re-armed more than twice a second, so an element that sits
-     in the bottom bar cannot make the queue spin */
-  function hold(el) {
-    el._pfQ = false;
-    if (Date.now() - (el._heldAt || 0) < 600) return;
-    el._heldAt = Date.now();
-    io.observe(el);
-  }
-
-  function drawOne(cur, el) {
-    if (!el.classList.contains('dt-hide')) return Promise.resolve();
-    var g = gen;
-    /* nothing off screen is drawn: it waits until it is actually in view */
-    if (!inView(el)) { hold(el); return Promise.resolve(); }
-    var b = boxEdges(el);
-    /* the cursor waits for its turn before it starts flying, so a box is never
-       drawn round something that will not be shown for another second */
-    if (b.y1 - b.y0 < 8 || b.x1 - b.x0 < 8) {
-      return turnSlot().then(function () { return g === gen ? revealNow(el) : null; });
+      if (!step.start) step.start = ts;
+      var p = Math.min(1, (ts - step.start) / TRACE);
+      var e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      var bb = edges(el);
+      var q = pathTo(bb, e);
+      c.path.setAttribute('d', q.d);
+      c.x = q.x; c.y = q.y;
+      c.el.style.transform = 'translate3d(' + c.x.toFixed(1) + 'px,' + c.y.toFixed(1) + 'px,0)';
+      point(c);
+      if (p < 1) { window.requestAnimationFrame(step); return; }
+      /* the box stays a moment on the words it went round, then goes */
+      setTimeout(function () {
+        var a = c.path.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE, easing: 'ease' });
+        var fin = function () {
+          if (c.path && c.path.parentNode) c.path.parentNode.removeChild(c.path);
+          c.path = null; c.busy = false; open = Math.max(0, open - 1);
+          c.next = performance.now() + rand(300, 900);
+        };
+        if (a && a.finished && a.finished.then) a.finished.then(fin).catch(fin);
+        else setTimeout(fin, FADE + 40);
+      }, HOLD);
     }
-    drew++;
-    cur._busy = true;
-    cur.classList.add('on');
-    cur.classList.remove('parked');
-    /* the cursor sets off straight away and waits at the element until its turn
-       comes, so the box and the content arrive together */
-    return move(cur, { x: b.x0, y: b.y0 }, 200 + Math.random() * 120)
-        .then(function () {
-          if (g !== gen) return null;
-          /* it may have left the screen on the way: then it waits for the scroll
-             that brings it back instead of taking a turn now */
-          if (!inView(el)) { hold(el); return null; }
-          return turnSlot().then(function () { return g === gen && inView(el) ? true : 'gone'; });
-        })
-        .then(function (ok) {
-          if (ok === null) return;
-          if (ok === 'gone') { hold(el); return; }
-          return drawHere(cur, el, b, g);
-        });
+    window.requestAnimationFrame(step);
   }
 
-  function drawHere(cur, el, b, g) {
-    if (g !== gen) return Promise.resolve();
-    return Promise.resolve()
-        .then(function () {
-          if (g !== gen) return null;
-          /* measured once more right before the box is drawn: an image that has
-             just landed has already moved the element */
-          var c0 = boxEdges(el);
-          var box = makeBox(c0.x0, c0.y0, c0.x1, c0.y1);
-          box._el = el;
-          /* every element takes its own time: no two boxes are drawn at one speed */
-          var dur = Math.round(60 + Math.random() * 50);
-          return traceBox(cur, el, box, dur, g).then(function () { return box; });
-        })
-        .then(function (box) {
-          if (!box) return;
-          if (g !== gen) { if (box.parentNode) box.parentNode.removeChild(box); return; }
-          var c = boxEdges(el);
-          var cx = Math.round((c.x0 + c.x1) / 2), cy = Math.round((c.y0 + c.y1) / 2);
-          /* the box goes and the element comes on in this same frame, by hand:
-             no promise, no slot, no fade. if anything left the class on, it is
-             taken off here before the frame ends */
-          if (box.parentNode) box.parentNode.removeChild(box);
-          el.classList.remove('dt-hide');
-          if (el.classList.contains('dt-hide')) el.classList.remove('dt-hide');
-          return Promise.resolve().then(function () {
-            return move(cur, { x: cx, y: cy }, 140);
-          }).then(function () { return click(cur, cx, cy); }).then(function () { return wait(16); });
-        });
-  }
-
-  /* the turn gate above has already spread the boxes out, so the element is
-     shown the moment its box closes instead of queueing a second time */
-  var revAt = 0;
-  function revealNow(el) {
-    var now = Date.now();
-    var at = Math.max(now, revAt);
-    revAt = at + 90;
-    function rm() { el.classList.remove('dt-hide'); }
-    return at > now ? wait(at - now).then(rm) : (rm(), Promise.resolve());
-  }
-
-  /* where the cursors wait between jobs: the free bottom-right corner, clear of
-     the WhatsApp button that sits in that same corner */
-  function fabSpace() {
-    var f = document.querySelector('.wa-fab');
-    if (!f) return 0;
-    var r = f.getBoundingClientRect();
-    var v = viewBox();
-    if (!(r.width > 0 && r.height > 0)) return 0;
-    if (r.bottom < v.top || r.top > v.top + v.h) return 0;
-    if (window.getComputedStyle(f).opacity === '0') return 0;
-    return Math.round(r.height + 18);
-  }
-  var TEXTY = /^(P|H1|H2|H3|H4|H5|H6|LI|A|BUTTON|SPAN|B|I|EM|STRONG|LABEL|INPUT|TEXTAREA|IMG|SVG|SMALL|CODE|TIME)$/;
-  var parkAnchor = null, parkCheckedAt = 0, parkAnchorFree = true;
-
-  function centerClear(p) {
-    var W = window.innerWidth, H = window.innerHeight;
-    var el = document.elementFromPoint(Math.min(W - 1, Math.max(0, p.x)), Math.min(H - 1, Math.max(0, p.y)));
-    if (!el || el === document.body || el === document.documentElement) return true;
-    if (el.closest && el.closest('.draw-layer')) return true;
-    if (TEXTY.test(el.tagName)) return false;
-    if (el.closest && el.closest('header,.topbar,.wa-fab')) return false;
-    return !(el.closest && el.closest('a,button,p,h1,h2,h3,h4,h5,label,input,textarea,li'));
-  }
-
-  /* every word, link and picture on screen, as boxes. read from the layout, so
-     an element that is still hidden is counted too: the cursors must not wait
-     where a word is about to appear */
-  var textBoxes = null, textBoxesAt = 0, textBoxesY = -1;
-  function textLeaves() {
-    var y = scrollTop();
-    if (textBoxes && Date.now() - textBoxesAt < 400 && Math.abs(y - textBoxesY) < 2) return textBoxes;
-    var v = viewBox(), out = [];
-    var els = document.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,a,button,label,input,textarea,strong,em,small,code,time,span,b,i,img,svg,figcaption,blockquote,td,th');
-    for (var k = 0; k < els.length; k++) {
-      var e = els[k];
-      if (e.closest && e.closest('.draw-layer')) continue;
-      if (getComputedStyle(e).display === 'none') continue;
-      var hasText = false;
-      for (var n = e.firstChild; n; n = n.nextSibling) {
-        if (n.nodeType === 3 && n.nodeValue && n.nodeValue.replace(/\s+/g, '')) { hasText = true; break; }
-      }
-      if (!hasText && !(e.tagName === 'IMG' || e.tagName === 'INPUT' || e.tagName === 'TEXTAREA')) continue;
-      var rs = e.getClientRects();
-      for (var j = 0; j < rs.length; j++) {
-        var r = rs[j];
-        if (r.width < 1 || r.height < 1) continue;
-        if (r.bottom < v.top || r.top > v.top + v.h) continue;
-        out.push(r);
-      }
-    }
-    textBoxes = out; textBoxesAt = Date.now(); textBoxesY = y;
-    return out;
-  }
-
-  /* is the whole eight-cursor column free of words? */
-  var COL_H = 8 * 26 + 27;
-  function clearAround(p) {
-    var rs = textLeaves(), W = window.innerWidth, v = viewBox();
-    if (p.x + 22 > W) return false;
-    /* the whole column has to be on screen: a cursor waiting off the edge is
-       the same to the reader as a cursor that is not there */
-    if (p.y < v.top + 6) return false;
-    if (p.y + COL_H > v.top + v.h - 6) return false;
-    for (var i = 0; i < 8; i++) {
-      var x = p.x, y = p.y + i * 26;
-      for (var k = 0; k < rs.length; k++) {
-        var r = rs[k];
-        if (x - 2 < r.right - 1 && x + 21 > r.left + 1 && y - 2 < r.bottom - 1 && y + 27 > r.top + 1) return false;
-      }
-    }
-    return true;
-  }
-
-  /* the width the page keeps empty on its left: the column of waiting cursors
-     lives in that margin, so it never sits on a word */
-  function leftMarginX() {
-    var rs = textLeaves(), minLeft = Infinity;
-    for (var k = 0; k < rs.length; k++) if (rs[k].left < minLeft) minLeft = rs[k].left;
-    /* the whole arrow (19px wide) stays inside the screen: 8px off the edge on
-       a phone, 10px on a wide screen, never less even when the margin is tight */
-    var minX = window.innerWidth < 600 ? 8 : 10;
-    var x = Math.round(minLeft - 22);
-    if (!isFinite(x) || x < minX) x = minX;
-    if (x + 19 > window.innerWidth) x = Math.max(0, window.innerWidth - 19);
-    return x;
-  }
-
-  /* the edges of the screen, in the order they are worth trying */
-  function freeAnchor() {
-    var v = viewBox();
-    var x = leftMarginX();
-    var bottom = Math.round(v.top + v.h - 24 - COL_H);
-    var top = Math.round(v.top + 84);
-    if (bottom < top) bottom = top;
-    /* the cursors wait down the left margin: walk that column every few pixels
-       and take the first stretch with no words in it */
-    var spots = [{ x: x, y: bottom }, { x: x, y: top }];
-    for (var y = bottom; y > top; y -= 24) spots.push({ x: x, y: y });
-    for (var k = 0; k < spots.length; k++) {
-      if (!centerClear(spots[k])) continue;
-      if (clearAround(spots[k])) { parkAnchorFree = true; return spots[k]; }
-    }
-    /* nothing free in the margin: the bottom of the left edge, dimmed, still
-       on screen and still off the words in the middle */
-    parkAnchorFree = false;
-    return { x: x, y: bottom };
-  }
-
-  function anchorNow(force) {
-    var t = Date.now();
-    if (!force && parkAnchor && t - parkCheckedAt < 220) return parkAnchor;
-    parkCheckedAt = t;
-    if (!force && parkAnchor && clearAround(parkAnchor)) { parkAnchorFree = true; return parkAnchor; }
-    parkAnchor = freeAnchor();
-    return parkAnchor;
-  }
-
-  function parkSpot(i) {
-    var a = anchorNow(false);
-    /* one narrow column down the left edge, spaced out so the eight never sit
-       on top of each other */
-    return {
-      x: Math.round(a.x + scrollLeft()),
-      y: Math.round(a.y + i * 26 + scrollTop())
-    };
-  }
-
-  /* a cursor that is only waiting is dimmed when there is no free spot left */
-  function markParked() {
-    /* during the intro the cursors are writing the name: they stay at full
-       strength until the curtain is gone */
-    var onCurtain = !!document.querySelector('.intro') && root.getAttribute('data-intro') !== 'done';
-    var dim = !parkAnchorFree && !onCurtain;
-    cursors.forEach(function (c) {
-      if (dim) c.classList.add('parked'); else c.classList.remove('parked');
-    });
-  }
-
-  /* after the last element is drawn the cursors stay on screen, gathered
-     bottom-left, and fly out again from there when the next part is drawn */
-  function park() {
-    if (busy || jobs.length) return Promise.resolve();
-    anchorNow(true);
-    return Promise.all(cursors.map(function (c, i) {
-      return move(c, parkSpot(i), 420);
-    })).then(markParked);
-  }
-
-  var CONCURRENT = 8;   /* all eight cursors stay at work; what is spread out is
-                           when each element appears, never how many are working */
-  var STAGGER = 250;    /* the eight set off one after another, in no fixed order */
-  var MIN_GAP = 40;     /* no two elements are revealed closer together than this,
-                           whatever the cursors are doing */
-  var batchStart = 0;
-  var gateAt = 0;
-
-  /* the one place that decides when an element becomes visible: every reveal
-     books a slot, so the page fills in step by step instead of in bursts */
-  function revealSlot() {
-    var now = Date.now();
-    var at = Math.max(now, gateAt);
-    gateAt = at + MIN_GAP;
-    return at > now ? wait(at - now) : Promise.resolve();
-  }
-
-  /* when a cursor is allowed to start drawing: the turns are spread out too, so
-     two boxes are never being drawn for the same moment */
-  var turnAt = 0;
-  function turnSlot() {
-    var now = Date.now();
-    var at = Math.max(now, turnAt);
-    turnAt = at + MIN_GAP;
-    return at > now ? wait(at - now) : Promise.resolve();
-  }
-
-  /* a job is taken from anywhere in the queue, not from the front, so the work
-     lands on elements spread over the page instead of row after row. An element
-     whose parent is still hidden is skipped: its box would be drawn round
-     nothing. */
-  function pickJob() {
-    var n = jobs.length;
-    if (!n) return null;
-    var start = Math.floor(Math.random() * n);
-    for (var k = 0; k < n; k++) {
-      var i = (start + k) % n;
-      var el = jobs[i].el;
-      if (!el.classList.contains('dt-hide')) return jobs.splice(i, 1)[0];
-      var p = el.parentElement;
-      if (!p || !p.closest('.dt-hide')) return jobs.splice(i, 1)[0];
-    }
-    return jobs.splice(start, 1)[0];
-  }
-
-  function takeCursor() {
-    return free.splice(Math.floor(Math.random() * free.length), 1)[0];
-  }
-
-  function dispatch() {
-    if (jobs.length) ensureLayer();
-    if (!free.length && !busy) free = cursors.slice();
-    if (jobs.length && !batchStart) {
-      batchStart = Date.now();
-      cursors.forEach(function (c) { c._rank = Math.random(); });
-    }
-    while (free.length && jobs.length && busy < CONCURRENT) {
-      (function (cur, job) {
-        busy++;
-        lastProgress = Date.now();
-        clearTimeout(job.guard);   /* its own drawing decides when it appears */
-        var off = batchStart + (cur._rank || 0) * STAGGER * 7 - Date.now();
-        function release() {
-          cur._busy = false;
-          busy = Math.max(0, busy - 1);
-          if (free.indexOf(cur) < 0) free.push(cur);
-          lastProgress = Date.now();
-          dispatch();
-        }
-        (off > 0 ? wait(off) : Promise.resolve()).then(function () {
-          return drawOne(cur, job.el);
-        }).then(function () {
-          release();
-        }, function () {
-          revealSlot().then(function () { job.el.classList.remove('dt-hide'); });
-          release();
-        });
-      })(takeCursor(), pickJob());
-    }
-    if (!busy && !jobs.length) { batchStart = 0; turnAt = 0; revAt = 0; clearTimeout(parkTimer); parkTimer = setTimeout(park, 320); }
-  }
-
-  /* ---- one element, one box, one timer. there is no queue, so there is
-     nothing that can stall: the box opens on the element in the same frame it
-     is seen, the cursor is there at once instead of flying, and 120ms later the
-     box goes and the element comes on in that same tick ---- */
-  var boxIx = 0;
-
-  /* the block that holds this one: a block is drawn after the block that holds
-     it, so a box never sits over something already shown */
-  function parentCand(el) {
-    if (el._pai !== undefined) return el._pai;
-    var best = null;
-    for (var i = 0; i < all.length; i++) {
-      var c = all[i];
-      if (c !== el && c.contains(el) && (!best || best.contains(c))) best = c;
-    }
-    el._pai = best;
-    return best;
-  }
-
-  function killBox(el) {
-    if (el._box && el._box.parentNode) el._box.parentNode.removeChild(el._box);
-    el._box = null;
-    el._boxing = false;
-  }
-
-  /* the box goes and the element comes on in the same tick, and the blocks it
-     holds get their own boxes next */
-  function revealHere(el) {
-    killBox(el);
-    clearTimeout(el._guard);
-    el.classList.remove('dt-hide');
-    for (var i = 0; i < all.length; i++) {
-      var k = all[i];
-      if (k === el || !el.contains(k) || !k.classList.contains('dt-hide')) continue;
-      if (parentCand(k) === el && inView(k)) {
-        /* the blocks it holds get their own boxes next */
-        (function (kk) { setTimeout(function () { openBoxNow(kk); }, 0); })(k);
-      } else {
-        /* anything deeper comes on now: no element waits for two boxes */
-        clearTimeout(k._guard);
-        k.classList.remove('dt-hide');
-      }
-    }
-  }
-
-  function openBoxNow(el) {
-    if (!el || !el.classList || !el.classList.contains('dt-hide')) return;
-    if (el._boxing) return;
-    var pa = parentCand(el);
-    /* the block that holds it is still being drawn: wait for its turn */
-    if (pa && (pa.classList.contains('dt-hide') || pa._box)) return;
-    var b = boxEdges(el);
-    if (b.x1 - b.x0 < 8 || b.y1 - b.y0 < 8) { revealHere(el); return; }
-    el._boxing = true;
-    clearTimeout(el._guard);
-    drew++;
-    ensureLayer();
-    var box = makeBox(b.x0, b.y0, b.x1, b.y1);
-    box._el = el;
-    box.setAttribute('d', boxPath(b, 1).d);
-    el._box = box;
-    var cur = cursors.length ? cursors[boxIx++ % cursors.length] : null;
-    if (cur) {
-      try { if (cur._anim) cur._anim.cancel(); } catch (e) {}
-      cur._anim = null;
-      cur._busy = false;
-      place(cur, { x: b.x0, y: b.y0 });
-      cur.classList.add('on');
-    }
-    setTimeout(function () { revealHere(el); }, 120);
-  }
-
-  function enqueueEl(el) { openBoxNow(el); }
-
-  /* anything the reader has already scrolled past is shown, never animated */
-  function sweepPassed() {
-    all.forEach(function (el) {
-      if (!el.classList.contains('dt-hide')) return;
-      if (el.getBoundingClientRect().bottom < 0) el.classList.remove('dt-hide');
-    });
-  }
-
+  /* ---- what comes into view gets a box ---- */
   var io = new IntersectionObserver(function (entries) {
-    entries.forEach(function (en) {
-      if (!en.isIntersecting) return;
+    for (var i = 0; i < entries.length; i++) {
+      var en = entries[i];
+      if (!en.isIntersecting) continue;
       io.unobserve(en.target);
-      openBoxNow(en.target);
-    });
-  }, { rootMargin: '0px', threshold: 0 });
-
-  /* nothing is observed until the curtain is gone, so the hero is not drawn
-     behind it */
-
-  setTimeout(sweepPassed, 800);
-
-  /* one leap down the page must not leave a screen full of nothing: everything
-     that lands on screen is shown at once, and only what comes after it later
-     is drawn */
-  var lastY = scrollTop();
-  var scrollQueued = 0;
-  var hist = [];
-  var projCards = [].slice.call(document.querySelectorAll('.proj'));
-  function onScrollTick() {
-    scrollQueued = 0;
-    var y = scrollTop(), now = Date.now();
-    hist.push({ t: now, y: y });
-    while (hist.length > 14) hist.shift();
-    /* how far the page moved in the last third of a second: a fling counts as
-       one leap even when the browser delivers it in small steps */
-    var ref = hist[0], i;
-    for (i = 0; i < hist.length; i++) if (now - hist[i].t <= 320) { ref = hist[i]; break; }
-    var moved = Math.abs(y - ref.y);
-    var jump = Math.abs(y - lastY);
-    lastY = y;
-    var leap = jump > window.innerHeight * 0.6 || (moved > viewBox().h * 0.9 && now - ref.t <= 420);
-    if (leap) {
-      cancelDraws();
-      revealInViewNow();
-      /* the sticky deck and the pinned cards settle a frame or two later, so
-         look again before letting anything wait for another scroll */
-      setTimeout(revealInViewNow, 120);
-      setTimeout(revealInViewNow, 420);
-    } else {
-      sweepPassed();
+      (function (el, delay) {
+        setTimeout(function () { drawBox(el); }, delay);
+      })(en.target, rand(0, 220));
     }
-    /* a project card never shows as a picture with no words: the words come
-       with the card, not a few seconds after it */
-    for (var ci = 0; ci < projCards.length; ci++) {
-      if (!inView(projCards[ci])) continue;
-      var hid = projCards[ci].querySelectorAll('.dt-hide');
-      for (var hj = 0; hj < hid.length; hj++) hid[hj].classList.remove('dt-hide');
+  }, { rootMargin: '-6% 0px -10% 0px', threshold: 0 });
+
+  function start() {
+    if (started) return;
+    started = true;
+    ensure();
+    window.requestAnimationFrame(frame);
+    for (var i = 0; i < cands.length; i++) io.observe(cands[i]);
+  }
+
+  /* the cursors come out from behind the curtain, not before it */
+  (function waitIntro(t0) {
+    var state = root.getAttribute('data-intro');
+    if (state === 'open' || state === 'done' || state === 'none' || !document.querySelector('.intro')) { start(); return; }
+    if (Date.now() - t0 > 3000) { start(); return; }
+    setTimeout(function () { waitIntro(t0); }, 60);
+  })(Date.now());
+  setTimeout(start, 3200);
+
+  var rz = 0;
+  function onResize() {
+    clearTimeout(rz);
+    rz = setTimeout(function () {
+      sync();
+      for (var i = 0; i < curs.length; i++) {
+        var c = curs[i];
+        if (c.busy) continue;
+        c.x = clamp(c.x, 2, vw() - 22);
+        c.y = clamp(c.y, sy() + 20, sy() + vh() - 20);
+        c.pts.length = 0;
+        wander(c, true);
+      }
+    }, 140);
+  }
+  window.addEventListener('resize', onResize);
+  window.addEventListener('orientationchange', onResize);
+  window.addEventListener('scroll', function () {
+    for (var i = 0; i < curs.length; i++) {
+      var c = curs[i];
+      if (c.busy) continue;
+      /* a cursor left behind by a jump of the page comes back into the screen */
+      if (c.y < sy() - 40 || c.y > sy() + vh() + 40) wander(c, true);
     }
-
-    /* a cursor is never left behind off screen after a scroll */
-    cursors.forEach(function (c, i) {
-      if (!c.classList.contains('on') || c._busy || c._anim) return;
-      place(c, parkSpot(i));
-      if (parkAnchorFree) c.classList.remove('parked'); else c.classList.add('parked');
-    });
-  }
-  function onScroll() {
-    if (scrollQueued) return;
-    scrollQueued = window.requestAnimationFrame(onScrollTick);
-  }
-  window.addEventListener('scroll', onScroll, { passive: true });
-
-  /* a new viewport means new measurements: stop drawing, re-measure, and put
-     every hidden element that is on screen back in the queue */
-  var rzTimer = null;
-  function afterResize() {
-    cancelDraws();
-    ensureLayer();
-    syncLayer();
-    lastY = scrollTop();
-    cursors.forEach(function (c, i) { if (!c._busy) place(c, parkSpot(i)); });
-    /* first pass: everything on the new screen is shown at once, so the page is
-       never empty while it waits; the layout settling later gets a second look */
-    revealInViewNow();
-    setTimeout(revealInViewNow, 160);
-    setTimeout(revealInViewNow, 420);
-    setTimeout(revealInViewNow, 900);
-    queueInView();
-    if (!jobs.length && !busy) park();
-  }
-  function queueResize() { clearTimeout(rzTimer); rzTimer = setTimeout(afterResize, 140); }
-
-  /* a picture that lands late moves everything under it: measure again */
-  var mediaTimer = null;
+  }, { passive: true });
+  var media = null;
   document.addEventListener('load', function (e) {
     var t = e.target;
     if (!t || !t.tagName || !/^(IMG|VIDEO|IFRAME|SOURCE|PICTURE)$/.test(t.tagName)) return;
-    clearTimeout(mediaTimer);
-    mediaTimer = setTimeout(function () {
-      if (!busy) return;
-      cancelDraws();
-      queueInView();
-    }, 120);
+    clearTimeout(media);
+    media = setTimeout(sync, 150);
   }, true);
-
-  /* nothing may stay stuck: a cursor left off screen goes back to the corner,
-     and a draw that stopped responding gives its cursor back */
-  setInterval(function () {
-    if (!cursors.length) return;
-    var W = window.innerWidth, v = viewBox();
-    cursors.forEach(function (c, i) {
-      if (c._anim) return;
-      var r = c.getBoundingClientRect();
-      var off = r.right < -4 || r.left > W + 4 || r.bottom < v.top - 4 || r.top > v.top + v.h + 4;
-      if (off) place(c, parkSpot(i));
-    });
-    /* an element that was still hidden when the cursors parked can appear
-       under them: look again and move if the spot is no longer clear */
-    if (!busy && !jobs.length && parkAnchor && !clearAround(parkAnchor)) {
-      parkAnchor = freeAnchor();
-      cursors.forEach(function (c, i) { if (!c._busy && !c._anim) place(c, parkSpot(i)); });
-      markParked();
-    }
-    if (busy && Date.now() - lastProgress > 2500) {
-      busy = 0;
-      cursors.forEach(function (c) { c._busy = false; });
-      free = cursors.slice();
-      dispatch();
-    }
-  }, 500);
-
-  var syncQueued = 0;
-  function queueSync() {
-    if (syncQueued) return;
-    syncQueued = window.requestAnimationFrame(function () { syncQueued = 0; syncLayer(); });
-  }
-  function onViewportChange() { queueSync(); queueResize(); }
-  window.addEventListener('resize', onViewportChange);
-  window.addEventListener('orientationchange', onViewportChange);
-
-  /* the hero is drawn once the curtain is gone, so the same eight cursors that
-     wrote the name carry straight on into the page. Nothing here may depend on
-     the curtain finishing: a hard timer starts the drawing anyway. */
-  var started = false, drew = 0;
-  function startHero() {
-    if (started) return;
-    /* nothing has a size while the page is held off screen for the fonts, so
-       the drawing starts the moment it is shown */
-    if (root.className.indexOf('fonts-wait') >= 0) { setTimeout(startHero, 60); return; }
-    started = true;
-    ensureLayer();
-    all.forEach(function (el) { if (el.classList.contains('dt-hide')) { io.observe(el); guardEl(el); } });
-    /* a slow start shows what is on screen, without tearing anything down */
-    setTimeout(function () { if (!drew) revealInViewNow(); }, 4000);
-    setTimeout(function () { if (!drew) revealInViewNow(); }, 8000);
-  }
-  (function waitIntro(t0) {
-    var state = root.getAttribute('data-intro');
-    /* the curtain is already on its way out at 'open': the cursors can start
-       drawing underneath it instead of waiting for it to finish */
-    if (state === 'open' || state === 'done' || state === 'none' || !document.querySelector('.intro')) { startHero(); return; }
-    if (Date.now() - t0 > 3500) { startHero(); return; }
-    setTimeout(function () { waitIntro(t0); }, 60);
-  })(Date.now());
-  setTimeout(startHero, 4000);
-
-  /* safety net: an element that sits in view for a third of a second without
-     its box coming is shown anyway, and nothing anywhere stays hidden for more
-     than five seconds. a black screen is worse than a missing box */
-  function dropBoxFor(el) {
-    if (!svg) return;
-    var bs = svg.querySelectorAll('.draw-box');
-    for (var i = 0; i < bs.length; i++) if (bs[i]._el === el && bs[i].parentNode) bs[i].parentNode.removeChild(bs[i]);
-  }
-  /* every element carries its own guard, so a box that never came cannot leave
-     its element behind: nothing here looks at another element or at the page */
-  function guardEl(el) {
-    clearTimeout(el._guard);
-    el._guard = setTimeout(function () {
-      if (!el.classList.contains('dt-hide')) return;
-      if (inView(el)) el.classList.remove('dt-hide');
-    }, 2500);
-  }
-
-  /* nothing may stay hidden if something goes wrong */
-  setTimeout(function () { all.forEach(function (el) { el.classList.remove('dt-hide'); }); }, 40000);
+  window.addEventListener('load', function () { setTimeout(sync, 200); });
 })();
 
 /* ---------------- project deck: the next card covers the last one ----------------

@@ -304,7 +304,7 @@ section[id],div[id].sec{scroll-margin-top:calc(var(--bar) + 10px)}
   display:flex;flex-direction:column;
   gap:clamp(.9rem,2vw,1.5rem);
   padding:clamp(1rem,2.2vw,1.8rem);
-  min-height:min(70svh,660px);
+  min-height:0;
   border:1px solid var(--line);
   border-radius:var(--radius);
   background:var(--card);
@@ -312,19 +312,19 @@ section[id],div[id].sec{scroll-margin-top:calc(var(--bar) + 10px)}
   transform-origin:50% 0;
   will-change:transform;
 }
-.proj-wide{gap:clamp(1rem,2vw,1.6rem);min-height:min(74svh,700px)}
+.proj-wide{gap:clamp(1rem,2vw,1.6rem);min-height:0}
 .proj-shot{order:-1;align-self:stretch;flex:1 1 auto;display:flex;flex-direction:column;justify-content:flex-end}
 .proj-shot .frame{flex:0 0 auto}
-.proj-shot .frame img{aspect-ratio:auto;height:clamp(220px,40svh,400px);object-fit:cover;object-position:top center}
+.proj-shot .frame img{aspect-ratio:auto;height:clamp(180px,40svh,360px);object-fit:cover;object-position:top center}
 .proj-body{flex:0 0 auto}
 .proj-body{display:flex;flex-direction:column;gap:.7rem;padding-block:.3rem}
 .proj-top{display:flex;justify-content:space-between;align-items:center;gap:1rem;font-family:var(--f-mono);font-size:.68rem;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
 .proj-idx{color:var(--accent);direction:ltr;unicode-bidi:isolate;display:inline-block}
 .proj-title{
   font-family:var(--f-display);font-weight:700;
-  font-size:clamp(1.9rem,5vw,4.2rem);line-height:1;letter-spacing:-.03em;
+  font-size:clamp(1.5rem,3.4vw,2.9rem);line-height:1.02;letter-spacing:-.02em;
 }
-.proj-desc{color:var(--muted);font-size:.98rem;max-width:62ch;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.proj-desc{color:var(--muted);font-size:.95rem;max-width:62ch;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .proj-title{margin-top:.1rem}
 .tags{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.1rem}
 .tags li{
@@ -986,16 +986,12 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
 @media (max-width:960px){
   .proj{
     top:calc(var(--bar) + 12px);
-    min-height:calc(100vh - var(--bar) - 12px);
-    min-height:calc(100svh - var(--bar) - 12px);
+    min-height:0;
     margin-bottom:0;
   }
 }
 @media (min-width:961px){
-  .proj:not(.proj-wide){
-    min-height:calc(100vh - var(--bar) - 20px);
-    min-height:calc(100svh - var(--bar) - 20px);
-  }
+  .proj:not(.proj-wide){min-height:0}
   /* the wide cards hold a grid or a row of screens: they take the height their
      content needs, so no card carries an empty band inside it */
   .proj-wide{min-height:0}
@@ -1098,8 +1094,13 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
   will-change:transform,opacity;transform:translate3d(-120px,-120px,0)}
 .draw-cur.on{opacity:1;transition:opacity .18s ease}
 .draw-cur.parked{opacity:.45}
+.draw-dot{position:absolute;left:-1px;top:-2px;width:7px;height:7px;border-radius:50%;background:#2b6cf6;box-shadow:0 0 0 3px color-mix(in srgb,#2b6cf6 20%,transparent);pointer-events:none}
+.draw-tw{position:absolute;left:-200px;top:-200px;width:240px;height:240px;overflow:visible;pointer-events:none}
+.draw-trail{fill:none;stroke:#2b6cf6;stroke-width:1;stroke-opacity:.4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+[data-theme="dark"] .draw-trail{stroke:#6f9bff;stroke-opacity:.55}
+[data-theme="dark"] .draw-dot{background:#6f9bff;box-shadow:0 0 0 3px color-mix(in srgb,#6f9bff 22%,transparent)}
 /* no animated shadow under the cursors: the outline alone is enough */
-.draw-cur svg{width:100%;height:100%;display:block}
+.draw-cur .draw-ar{width:100%;height:100%;display:block}
 .draw-cur svg path{fill:#fff;stroke:#12140f;stroke-width:1.9;stroke-linejoin:round}
 [data-theme="dark"] .draw-cur svg path{fill:#f6f3ea;stroke:#0c0e0a}
 .draw-ripple{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;
