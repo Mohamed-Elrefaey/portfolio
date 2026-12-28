@@ -1031,15 +1031,15 @@
           if (g !== gen) { if (box.parentNode) box.parentNode.removeChild(box); return; }
           var c = boxEdges(el);
           var cx = Math.round((c.x0 + c.x1) / 2), cy = Math.round((c.y0 + c.y1) / 2);
-          /* the element comes on screen the instant the box closes: the cursor
-             is what shows it, so nothing fades in behind the stroke */
-          return revealNow(el)
-            .then(function () { return move(cur, { x: cx, y: cy }, 160); })
-            .then(function () { return click(cur, cx, cy); })
-            .then(function () {
-              setTimeout(function () { fadeBox(box); }, 460);
-              return wait(30);
-            });
+          /* the box goes and the element comes on in this same frame, by hand:
+             no promise, no slot, no fade. if anything left the class on, it is
+             taken off here before the frame ends */
+          if (box.parentNode) box.parentNode.removeChild(box);
+          el.classList.remove('dt-hide');
+          if (el.classList.contains('dt-hide')) el.classList.remove('dt-hide');
+          return Promise.resolve().then(function () {
+            return move(cur, { x: cx, y: cy }, 140);
+          }).then(function () { return click(cur, cx, cy); }).then(function () { return wait(16); });
         });
   }
 
@@ -1434,6 +1434,25 @@
     setTimeout(function () { waitIntro(t0); }, 60);
   })(Date.now());
   setTimeout(startHero, 4000);
+
+  /* safety net: an element that sits in view for a third of a second without
+     its box coming is shown anyway, and nothing anywhere stays hidden for more
+     than five seconds. a black screen is worse than a missing box */
+  var bornAt = Date.now();
+  setInterval(function () {
+    var now = Date.now();
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (!el.classList.contains('dt-hide')) { el._inViewAt = 0; continue; }
+      if (now - bornAt > 5000) { el.classList.remove('dt-hide'); continue; }
+      if (inView(el)) {
+        if (!el._inViewAt) el._inViewAt = now;
+        else if (now - el._inViewAt > 300) { el.classList.remove('dt-hide'); }
+      } else {
+        el._inViewAt = 0;
+      }
+    }
+  }, 120);
 
   /* nothing may stay hidden if something goes wrong */
   setTimeout(function () { all.forEach(function (el) { el.classList.remove('dt-hide'); }); }, 40000);
