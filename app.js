@@ -1012,7 +1012,7 @@
     cur.classList.remove('parked');
     /* the cursor sets off straight away and waits at the element until its turn
        comes, so the box and the content arrive together */
-    return move(cur, { x: b.x0, y: b.y0 }, 200 + Math.random() * 120)
+    return move(cur, { x: b.x0, y: b.y0 }, 60 + Math.random() * 35)
         .then(function () {
           if (g !== gen) return null;
           /* it may have left the screen on the way: then it waits for the scroll
@@ -1037,7 +1037,7 @@
           var c0 = boxEdges(el);
           var box = makeBox(c0.x0, c0.y0, c0.x1, c0.y1);
           /* every element takes its own time: no two boxes are drawn at one speed */
-          var dur = Math.round(60 + Math.random() * 50);
+          var dur = Math.round(45 + Math.random() * 30);
           return traceBox(cur, el, box, dur, g).then(function () { return box; });
         })
         .then(function (box) {
@@ -1045,15 +1045,13 @@
           if (g !== gen) { if (box.parentNode) box.parentNode.removeChild(box); return; }
           var c = boxEdges(el);
           var cx = Math.round((c.x0 + c.x1) / 2), cy = Math.round((c.y0 + c.y1) / 2);
-          /* the element comes on screen the instant the box closes: the cursor
-             is what shows it, so nothing fades in behind the stroke */
-          return revealNow(el)
-            .then(function () { return move(cur, { x: cx, y: cy }, 160); })
-            .then(function () { return click(cur, cx, cy); })
-            .then(function () {
-              setTimeout(function () { fadeBox(box); }, 460);
-              return wait(30);
-            });
+          /* the element comes on screen the instant the box closes, and the
+             cursor is free that same moment for the next element: nothing is
+             spent on a gesture after the box */
+          return revealNow(el).then(function () {
+            setTimeout(function () { fadeBox(box); }, 320);
+            return wait(20);
+          });
         });
   }
 
@@ -1063,7 +1061,7 @@
   function revealNow(el) {
     var now = Date.now();
     var at = Math.max(now, revAt);
-    revAt = at + 90;
+    revAt = at + 12;
     function rm() { el.classList.remove('dt-hide'); }
     return at > now ? wait(at - now).then(rm) : (rm(), Promise.resolve());
   }
@@ -1185,8 +1183,8 @@
 
   var CONCURRENT = 8;   /* all eight cursors stay at work; what is spread out is
                            when each element appears, never how many are working */
-  var STAGGER = 250;    /* the eight set off one after another, in no fixed order */
-  var MIN_GAP = 40;     /* no two elements are revealed closer together than this,
+  var STAGGER = 0;      /* nothing waits its turn: a cursor sets off the moment it has work */
+  var MIN_GAP = 16;     /* no two elements are revealed closer together than this,
                            whatever the cursors are doing */
   var batchStart = 0;
   var gateAt = 0;
@@ -1233,7 +1231,7 @@
   }
 
   function dispatch() {
-    if (jobs.length) ensureLayer();
+        if (jobs.length) ensureLayer();
     if (!free.length && !busy) free = cursors.slice();
     if (jobs.length && !batchStart) {
       batchStart = Date.now();
@@ -1316,12 +1314,12 @@
     lastY = y;
     var leap = jump > window.innerHeight * 0.6 || (moved > viewBox().h * 0.9 && now - ref.t <= 420);
     if (leap) {
+      /* nothing is shown by a jump itself: the boxes still on screen belong to
+         the old position, so they go, and the cursors draw what is here now */
       cancelDraws();
-      revealInViewNow();
-      /* the sticky deck and the pinned cards settle a frame or two later, so
-         look again before letting anything wait for another scroll */
-      setTimeout(revealInViewNow, 120);
-      setTimeout(revealInViewNow, 420);
+      queueInView();
+      setTimeout(queueInView, 140);
+      setTimeout(queueInView, 380);
     } else {
       sweepPassed();
     }
@@ -1355,13 +1353,11 @@
     syncLayer();
     lastY = scrollTop();
     cursors.forEach(function (c, i) { if (!c._busy) place(c, parkSpot(i)); });
-    /* first pass: everything on the new screen is shown at once, so the page is
-       never empty while it waits; the layout settling later gets a second look */
-    revealInViewNow();
-    setTimeout(revealInViewNow, 160);
-    setTimeout(revealInViewNow, 420);
-    setTimeout(revealInViewNow, 900);
+    /* the new screen is drawn element by element like any other screen: an
+       element comes on only when its own box closes */
     queueInView();
+    setTimeout(queueInView, 160);
+    setTimeout(queueInView, 420);
     if (!jobs.length && !busy) park();
   }
   function queueResize() { clearTimeout(rzTimer); rzTimer = setTimeout(afterResize, 140); }
@@ -1419,12 +1415,10 @@
     var w = window.innerWidth;
     if (w === lastW) return;
     lastW = w;
-    /* whatever the new screen shows comes on screen at once, in this same frame:
-       the page is never blank while the drawing catches up */
-    revealInViewNow();
+    /* the new screen is drawn like any other: nothing appears without its box */
     queueResize();
-    setTimeout(revealInViewNow, 80);
-    setTimeout(revealInViewNow, 260);
+    setTimeout(queueInView, 120);
+    setTimeout(queueInView, 320);
   }
   window.addEventListener('resize', onViewportChange);
   window.addEventListener('orientationchange', onViewportChange);
