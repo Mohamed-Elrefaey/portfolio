@@ -702,9 +702,9 @@
   });
   if (!cands.length) return;
 
-  /* nothing is hidden any more: whatever is in the page shows from the start */
-  var hidden = document.querySelectorAll('.dt-hide');
-  for (var h = 0; h < hidden.length; h++) hidden[h].classList.remove('dt-hide');
+  /* a block waits hidden until a cursor comes for it: the space it takes is kept
+     (visibility, not display), so the page never jumps when it appears */
+  for (var h = 0; h < cands.length; h++) cands[h].classList.add('dt', 'dt-hide');
 
   var layer = null, svg = null, curs = [], open = 0, lastStart = 0, started = false;
 
@@ -917,6 +917,16 @@
     return Math.abs(r.top) + Math.abs(r.left);
   }
 
+  /* the one place that shows a block: the same tick the drawing reaches it, or
+     the safety net below if the drawing never came */
+  function revealEl(el) {
+    if (!el || !el.classList) return;
+    clearTimeout(el._safe);
+    if (!el.classList.contains('dt-hide')) return;
+    el.classList.remove('dt-hide');
+    el.classList.add('drawn');
+  }
+
   function queueEl(el) {
     if (!el || el._drawn || el._queued) return;
     el._queued = true;
@@ -938,7 +948,7 @@
     for (var i = queue.length - 1; i >= 0; i--) {
       var q0 = queue[i];
       if (!q0.isConnected) { q0._queued = false; queue.splice(i, 1); continue; }
-      if (!inViewNow(q0)) { q0._queued = false; q0._drawn = true; queue.splice(i, 1); }
+      if (!inViewNow(q0)) { q0._queued = false; q0._drawn = true; revealEl(q0); queue.splice(i, 1); }
     }
     if (!queue.length) return;
     /* the block nearest the cursor that is about to draw, and never one in a
@@ -955,7 +965,9 @@
       for (var x = 0; x < openX.length; x++) {
         if (Math.abs(openX[x] - b2.x0) < 64) clash++;
       }
-      if (clash >= 2) continue;
+      /* the left edge is where a stack of arrows shows up first: one frame there
+         at a time, two anywhere else */
+      if (clash >= (b2.x0 < 96 ? 1 : 2)) continue;
       var r2 = el2.getBoundingClientRect();
       var d = Math.abs(r2.left - c.x) + Math.abs(r2.top + sy() - c.y);
       if (d < bestD) { bestD = d; best = k; }
@@ -972,9 +984,9 @@
     }
     var el = queue.splice(best, 1)[0];
     el._queued = false;
-    if (!hasWords(el)) { el._drawn = true; pump(); return; }
+    if (!hasWords(el)) { el._drawn = true; revealEl(el); pump(); return; }
     var b = edges(el);
-    if (b.x1 - b.x0 < 24 || b.y1 - b.y0 < 14) { el._drawn = true; pump(); return; }
+    if (b.x1 - b.x0 < 24 || b.y1 - b.y0 < 14) { el._drawn = true; revealEl(el); pump(); return; }
     openX.push(b.x0); openY.push(b.y0);
     el._boxX = b.x0; el._boxY = b.y0;
     drawBox(el, c);
@@ -1009,6 +1021,9 @@
       }
       if (!step.start) step.start = ts;
       var p = Math.min(1, (ts - step.start) / TRACE);
+      /* the block comes on while the frame is still being drawn round it: the
+         arrow is on it, the line is behind the arrow, then the words arrive */
+      if (p >= 0.35) revealEl(el);
       var e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
       var bb = edges(el);
       var q = pathTo(bb, e);
@@ -1036,9 +1051,7 @@
           for (var xi = openX.length - 1; xi >= 0; xi--) {
             if (Math.abs(openX[xi] - el._boxX) < 1 && Math.abs(openY[xi] - el._boxY) < 1) { openX.splice(xi, 1); openY.splice(xi, 1); }
           }
-          /* the block is marked in the same tick its frame goes: one event, not two */
-          el.classList.add('drawn');
-          el.classList.remove('dt-hide');
+          revealEl(el);
           c.next = performance.now() + rand(300, 900);
           pump();
         };
@@ -1058,6 +1071,21 @@
       queueEl(en.target);
     }
   }, { rootMargin: '-6% 0px -10% 0px', threshold: 0 });
+
+  /* the safety net: a block that sits on screen and is still hidden after a
+     second and a half is shown on its own. A background tab, a dead observer or
+     a stopped cursor can never leave a hole in the page. */
+  setInterval(function () {
+    var now = performance.now();
+    for (var i = 0; i < cands.length; i++) {
+      var el = cands[i];
+      if (!el.classList.contains('dt-hide')) continue;
+      if (!inViewNow(el)) { el._seenAt = 0; continue; }
+      if (!el._seenAt) { el._seenAt = now; continue; }
+      if (now - el._seenAt > 1500) revealEl(el);
+    }
+  }, 400);
+  setTimeout(function () { for (var i = 0; i < cands.length; i++) revealEl(cands[i]); }, 12000);
 
   function start() {
     if (started) return;
