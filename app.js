@@ -119,6 +119,9 @@
   var splitTargets = [];
 
   function lightWords() {
+    /* words do not light up while a cursor has a box open: nothing may appear
+       inside an open box */
+    if (document.documentElement.getAttribute('data-drawing') === '1') return;
     splitTargets.forEach(function (el) {
       if (el.getAttribute('data-lit') === '1') return;
       var r = el.getBoundingClientRect();
@@ -708,6 +711,75 @@
     return false;
   }
 
+  /* every word that is on screen right now. an element is hidden only by the
+     dt-hide class on itself or on a parent, so this needs no style reads */
+  function shownTextRects() {
+    var out = [], sx = scrollLeft(), sy = scrollTop();
+    var els = document.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,a,button,label,span,b,strong,em,small,code,time,figcaption,blockquote,td,th');
+    for (var i = 0; i < els.length; i++) {
+      var e = els[i];
+      if (e.closest('.dt-hide')) continue;
+      if (e.closest('.draw-layer')) continue;
+      var hasText = false;
+      for (var n = e.firstChild; n; n = n.nextSibling) {
+        if (n.nodeType === 3 && n.nodeValue && n.nodeValue.replace(/\s+/g, '')) { hasText = true; break; }
+      }
+      if (!hasText) continue;
+      var rs = e.getClientRects();
+      for (var j = 0; j < rs.length; j++) {
+        var r = rs[j];
+        if (r.width < 1 || r.height < 1) continue;
+        out.push({ l: r.left + sx, r: r.right + sx, t: r.top + sy, b: r.bottom + sy });
+      }
+    }
+    return out;
+  }
+
+  /* is the box clear of everything already on screen? */
+  function boxAreaClear(b) {
+    var rs = shownTextRects();
+    for (var i = 0; i < rs.length; i++) {
+      var r = rs[i];
+      if (b.x0 < r.r - 1 && b.x1 > r.l + 1 && b.y0 < r.b - 1 && b.y1 > r.t + 1) return false;
+    }
+    return true;
+  }
+
+  function sizeOK(el) { var r = el.getBoundingClientRect(); return r.width > 12 && r.height > 10; }
+
+  /* is any part of this element already shown? */
+  function hasShownChild(el) {
+    var kids = el.querySelectorAll('.dt');
+    for (var i = 0; i < kids.length; i++) {
+      if (!kids[i].classList.contains('dt-hide')) return true;
+    }
+    return false;
+  }
+
+  /* is there anything already on screen inside this box? the element itself is
+     still hidden, so a hidden element is skipped by the hit test and whatever
+     answers is a neighbour that is already shown: a box round it would put
+     words inside an open box */
+  function boxAreaClear(b) {
+    var sx = scrollLeft(), sy = scrollTop();
+    var pts = [[0.5, 0.5], [0.08, 0.1], [0.92, 0.1], [0.08, 0.9], [0.92, 0.9], [0.5, 0.12], [0.5, 0.88]];
+    for (var i = 0; i < pts.length; i++) {
+      var x = b.x0 + (b.x1 - b.x0) * pts[i][0] - sx;
+      var y = b.y0 + (b.y1 - b.y0) * pts[i][1] - sy;
+      if (x < 0 || y < 0 || x > window.innerWidth - 1 || y > window.innerHeight - 1) continue;
+      var hit = document.elementFromPoint(x, y);
+      if (!hit || hit === document.body || hit === document.documentElement) continue;
+      if (hit.closest && hit.closest('.draw-layer')) continue;
+      if (hit.contains(el) || (el.contains && el.contains(hit))) continue;
+      var txt = (hit.textContent || '').trim();
+      if (!txt) continue;
+      var st = window.getComputedStyle(hit);
+      if (st.visibility === 'hidden' || parseFloat(st.opacity) < 0.05) continue;
+      return false;
+    }
+    return true;
+  }
+
   /* ---- every element is its own job, at any depth: sections nested inside
      sections make no difference, and a wrapper never hides its contents ---- */
   var cands = [].slice.call(document.querySelectorAll(SEL)).filter(function (el) {
@@ -1013,7 +1085,7 @@
     /* a box is only drawn round something still dark: if any part of this
        element is already on screen, drawing round it would put words inside an
        open box, so it simply comes on and the cursors move to the next one */
-    if (hasShownChild(el)) { return turnSlot().then(function () { return g === gen ? revealNow(el) : null; }); }
+    if (hasShownChild(el) || !boxAreaClear(b)) { return turnSlot().then(function () { return g === gen ? revealNow(el) : null; }); }
     /* the cursor waits for its turn before it starts flying, so a box is never
        drawn round something that will not be shown for another second */
     if (b.y1 - b.y0 < 8 || b.x1 - b.x0 < 8) {
@@ -1050,7 +1122,7 @@
           var c0 = boxEdges(el);
           var box = makeBox(c0.x0, c0.y0, c0.x1, c0.y1);
           /* every element takes its own time: no two boxes are drawn at one speed */
-          var dur = Math.round(45 + Math.random() * 30);
+          var dur = Math.round(55 + Math.random() * 35);
           return traceBox(cur, el, box, dur, g).then(function () { return box; });
         })
         .then(function (box) {
@@ -1061,10 +1133,10 @@
           /* the element comes on screen the instant the box closes, and the
              cursor is free that same moment for the next element: nothing is
              spent on a gesture after the box */
-          return revealNow(el).then(function () {
-            setTimeout(function () { fadeBox(box); }, 320);
-            return wait(20);
-          });
+          /* the box goes first, in this same frame, and only then does the
+             element come on: no frame can show words inside an open box */
+          if (box.parentNode) box.parentNode.removeChild(box);
+          return revealNow(el).then(function () { return wait(12); });
         });
   }
 
@@ -1244,6 +1316,7 @@
   }
 
   function dispatch() {
+    root.setAttribute('data-drawing', (jobs.length || busy) ? '1' : '');
         if (jobs.length) ensureLayer();
     if (!free.length && !busy) free = cursors.slice();
     if (jobs.length && !batchStart) {
