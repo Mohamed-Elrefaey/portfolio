@@ -243,13 +243,16 @@
     var cap = window.innerWidth > 960
       ? Math.min(window.innerWidth * 0.122, window.innerHeight * 0.28)
       : Math.min(window.innerWidth * 0.17, 64);
-    nameEl.style.fontSize = Math.max(12, Math.min(avail / k, cap)) + 'px';
+    var next = Math.max(12, Math.min(avail / k, cap));
+    /* only touch the size when it actually changes: a no-op write still counts
+       as a layout shift */
+    if (Math.abs(next - cur) > 0.5) nameEl.style.fontSize = next + 'px';
   }
   window.addEventListener('resize', fitName);
   window.addEventListener('orientationchange', fitName);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitName);
   if (window.MutationObserver) new MutationObserver(fitName).observe(root, { attributes: true, attributeFilter: ['lang', 'dir'] });
-  setTimeout(fitName, 50); setTimeout(fitName, 350); setTimeout(fitName, 1200);
+  setTimeout(fitName, 50); setTimeout(fitName, 350);
 
   /* ---------- the eight cursors write the signature on the curtain ---------- */
   var PEN_X0 = -0.2095, PEN_X1 = 6.5946;
@@ -965,7 +968,7 @@
     cur.classList.remove('parked');
     /* the cursor sets off straight away and waits at the element until its turn
        comes, so the box and the content arrive together */
-    return move(cur, { x: b.x0, y: b.y0 }, 200 + Math.random() * 120)
+    return move(cur, { x: b.x0, y: b.y0 }, 110 + Math.random() * 70)
         .then(function () {
           if (g !== gen) return null;
           /* it may have left the screen on the way: then it waits for the scroll
@@ -990,7 +993,7 @@
           var c0 = boxEdges(el);
           var box = makeBox(c0.x0, c0.y0, c0.x1, c0.y1);
           /* every element takes its own time: no two boxes are drawn at one speed */
-          var dur = Math.round(160 + Math.random() * 160);
+          var dur = Math.round(90 + Math.random() * 90);
           return traceBox(cur, el, box, dur, g).then(function () { return box; });
         })
         .then(function (box) {
@@ -998,7 +1001,7 @@
           if (g !== gen) { if (box.parentNode) box.parentNode.removeChild(box); return; }
           var c = boxEdges(el);
           var cx = Math.round((c.x0 + c.x1) / 2), cy = Math.round((c.y0 + c.y1) / 2);
-          return move(cur, { x: cx, y: cy }, 160)
+          return move(cur, { x: cx, y: cy }, 90)
             .then(function () { return click(cur, cx, cy); })
             .then(function () { return revealNow(el).then(function () {
               setTimeout(function () { fadeBox(box); }, 460);
@@ -1013,7 +1016,7 @@
   function revealNow(el) {
     var now = Date.now();
     var at = Math.max(now, revAt);
-    revAt = at + 90;
+    revAt = at + 50;
     function rm() { el.classList.remove('dt-hide'); }
     return at > now ? wait(at - now).then(rm) : (rm(), Promise.resolve());
   }
@@ -1046,8 +1049,8 @@
   function clearAround(p) {
     var W = window.innerWidth, H = window.innerHeight;
     /* the whole cluster: it spreads up and to the left of the anchor */
-    var xs = [p.x - 62, p.x - 40, p.x - 18, p.x + 8];
-    var ys = [p.y - 42, p.y - 28, p.y - 14, p.y + 10];
+    var xs = [p.x - 62, p.x - 40, p.x - 18, p.x + 12];
+    var ys = [p.y - 42, p.y - 28, p.y - 14, p.y + 20];
     for (var a = 0; a < xs.length; a++) {
       for (var b = 0; b < ys.length; b++) {
         var x = Math.min(W - 1, Math.max(0, xs[a])), y = Math.min(H - 1, Math.max(0, ys[b]));
@@ -1123,8 +1126,8 @@
 
   var CONCURRENT = 8;   /* all eight cursors stay at work; what is spread out is
                            when each element appears, never how many are working */
-  var STAGGER = 250;    /* the eight set off one after another, in no fixed order */
-  var MIN_GAP = 120;    /* no two elements are revealed closer together than this,
+  var STAGGER = 125;    /* the eight set off one after another, in no fixed order */
+  var MIN_GAP = 65;     /* no two elements are revealed closer together than this,
                            whatever the cursors are doing */
   var batchStart = 0;
   var gateAt = 0;
