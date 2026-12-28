@@ -928,8 +928,11 @@
     }));
   }
 
-  var CONCURRENT = 3;   /* three draw at a time and the rest wait parked, so the page
-                           is built element after element, never in one burst */
+  var CONCURRENT = 8;   /* all eight cursors work, each starting a beat after the
+                           one before it, so the page is still built element by
+                           element instead of in one burst */
+  var stagger = 0;
+  var STAGGER_MS = 120;
 
   function dispatch() {
     if (jobs.length) ensureLayer();
@@ -938,14 +941,17 @@
       (function (cur, job) {
         busy++;
         clearTimeout(job.guard);   /* its own drawing decides when it appears */
-        drawOne(cur, job.el).then(function () {
-          cur._busy = false; clearTimeout(job.guard); busy--; free.push(cur); dispatch();
-        }, function () {
-          cur._busy = false; clearTimeout(job.guard); job.el.classList.remove('dt-hide'); busy--; free.push(cur); dispatch();
-        });
+        var delay = (stagger++) * STAGGER_MS;
+        setTimeout(function () {
+          drawOne(cur, job.el).then(function () {
+            cur._busy = false; busy--; free.push(cur); dispatch();
+          }, function () {
+            cur._busy = false; job.el.classList.remove('dt-hide'); busy--; free.push(cur); dispatch();
+          });
+        }, delay);
       })(free.pop(), jobs.shift());
     }
-    if (!busy && !jobs.length) { clearTimeout(parkTimer); parkTimer = setTimeout(park, 320); }
+    if (!busy && !jobs.length) { stagger = 0; clearTimeout(parkTimer); parkTimer = setTimeout(park, 320); }
   }
 
   function enqueueEl(el) {
