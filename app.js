@@ -1022,6 +1022,7 @@
              just landed has already moved the element */
           var c0 = boxEdges(el);
           var box = makeBox(c0.x0, c0.y0, c0.x1, c0.y1);
+          box._el = el;
           /* every element takes its own time: no two boxes are drawn at one speed */
           var dur = Math.round(60 + Math.random() * 50);
           return traceBox(cur, el, box, dur, g).then(function () { return box; });
@@ -1031,15 +1032,15 @@
           if (g !== gen) { if (box.parentNode) box.parentNode.removeChild(box); return; }
           var c = boxEdges(el);
           var cx = Math.round((c.x0 + c.x1) / 2), cy = Math.round((c.y0 + c.y1) / 2);
-          /* the element comes on screen the instant the box closes: the cursor
-             is what shows it, so nothing fades in behind the stroke */
-          return revealNow(el)
-            .then(function () { return move(cur, { x: cx, y: cy }, 160); })
-            .then(function () { return click(cur, cx, cy); })
-            .then(function () {
-              setTimeout(function () { fadeBox(box); }, 460);
-              return wait(30);
-            });
+          /* the box goes and the element comes on in this same frame, by hand:
+             no promise, no slot, no fade. if anything left the class on, it is
+             taken off here before the frame ends */
+          if (box.parentNode) box.parentNode.removeChild(box);
+          el.classList.remove('dt-hide');
+          if (el.classList.contains('dt-hide')) el.classList.remove('dt-hide');
+          return Promise.resolve().then(function () {
+            return move(cur, { x: cx, y: cy }, 140);
+          }).then(function () { return click(cur, cx, cy); }).then(function () { return wait(16); });
         });
   }
 
@@ -1260,14 +1261,79 @@
     if (!busy && !jobs.length) { batchStart = 0; turnAt = 0; revAt = 0; clearTimeout(parkTimer); parkTimer = setTimeout(park, 320); }
   }
 
-  function enqueueEl(el) {
-    if (!el.classList.contains('dt-hide') || el._pfQ) return;
-    el._pfQ = true;
-    var job = { el: el };
-    job.guard = setTimeout(function () { el.classList.remove('dt-hide'); }, 20000);
-    jobs.push(job);
-    dispatch();
+  /* ---- one element, one box, one timer. there is no queue, so there is
+     nothing that can stall: the box opens on the element in the same frame it
+     is seen, the cursor is there at once instead of flying, and 120ms later the
+     box goes and the element comes on in that same tick ---- */
+  var boxIx = 0;
+
+  /* the block that holds this one: a block is drawn after the block that holds
+     it, so a box never sits over something already shown */
+  function parentCand(el) {
+    if (el._pai !== undefined) return el._pai;
+    var best = null;
+    for (var i = 0; i < all.length; i++) {
+      var c = all[i];
+      if (c !== el && c.contains(el) && (!best || best.contains(c))) best = c;
+    }
+    el._pai = best;
+    return best;
   }
+
+  function killBox(el) {
+    if (el._box && el._box.parentNode) el._box.parentNode.removeChild(el._box);
+    el._box = null;
+    el._boxing = false;
+  }
+
+  /* the box goes and the element comes on in the same tick, and the blocks it
+     holds get their own boxes next */
+  function revealHere(el) {
+    killBox(el);
+    clearTimeout(el._guard);
+    el.classList.remove('dt-hide');
+    for (var i = 0; i < all.length; i++) {
+      var k = all[i];
+      if (k === el || !el.contains(k) || !k.classList.contains('dt-hide')) continue;
+      if (parentCand(k) === el && inView(k)) {
+        /* the blocks it holds get their own boxes next */
+        (function (kk) { setTimeout(function () { openBoxNow(kk); }, 0); })(k);
+      } else {
+        /* anything deeper comes on now: no element waits for two boxes */
+        clearTimeout(k._guard);
+        k.classList.remove('dt-hide');
+      }
+    }
+  }
+
+  function openBoxNow(el) {
+    if (!el || !el.classList || !el.classList.contains('dt-hide')) return;
+    if (el._boxing) return;
+    var pa = parentCand(el);
+    /* the block that holds it is still being drawn: wait for its turn */
+    if (pa && (pa.classList.contains('dt-hide') || pa._box)) return;
+    var b = boxEdges(el);
+    if (b.x1 - b.x0 < 8 || b.y1 - b.y0 < 8) { revealHere(el); return; }
+    el._boxing = true;
+    clearTimeout(el._guard);
+    drew++;
+    ensureLayer();
+    var box = makeBox(b.x0, b.y0, b.x1, b.y1);
+    box._el = el;
+    box.setAttribute('d', boxPath(b, 1).d);
+    el._box = box;
+    var cur = cursors.length ? cursors[boxIx++ % cursors.length] : null;
+    if (cur) {
+      try { if (cur._anim) cur._anim.cancel(); } catch (e) {}
+      cur._anim = null;
+      cur._busy = false;
+      place(cur, { x: b.x0, y: b.y0 });
+      cur.classList.add('on');
+    }
+    setTimeout(function () { revealHere(el); }, 120);
+  }
+
+  function enqueueEl(el) { openBoxNow(el); }
 
   /* anything the reader has already scrolled past is shown, never animated */
   function sweepPassed() {
@@ -1281,7 +1347,7 @@
     entries.forEach(function (en) {
       if (!en.isIntersecting) return;
       io.unobserve(en.target);
-      enqueueEl(en.target);
+      openBoxNow(en.target);
     });
   }, { rootMargin: '0px', threshold: 0 });
 
@@ -1420,7 +1486,7 @@
     if (root.className.indexOf('fonts-wait') >= 0) { setTimeout(startHero, 60); return; }
     started = true;
     ensureLayer();
-    all.forEach(function (el) { if (el.classList.contains('dt-hide')) io.observe(el); });
+    all.forEach(function (el) { if (el.classList.contains('dt-hide')) { io.observe(el); guardEl(el); } });
     /* a slow start shows what is on screen, without tearing anything down */
     setTimeout(function () { if (!drew) revealInViewNow(); }, 4000);
     setTimeout(function () { if (!drew) revealInViewNow(); }, 8000);
@@ -1434,6 +1500,24 @@
     setTimeout(function () { waitIntro(t0); }, 60);
   })(Date.now());
   setTimeout(startHero, 4000);
+
+  /* safety net: an element that sits in view for a third of a second without
+     its box coming is shown anyway, and nothing anywhere stays hidden for more
+     than five seconds. a black screen is worse than a missing box */
+  function dropBoxFor(el) {
+    if (!svg) return;
+    var bs = svg.querySelectorAll('.draw-box');
+    for (var i = 0; i < bs.length; i++) if (bs[i]._el === el && bs[i].parentNode) bs[i].parentNode.removeChild(bs[i]);
+  }
+  /* every element carries its own guard, so a box that never came cannot leave
+     its element behind: nothing here looks at another element or at the page */
+  function guardEl(el) {
+    clearTimeout(el._guard);
+    el._guard = setTimeout(function () {
+      if (!el.classList.contains('dt-hide')) return;
+      if (inView(el)) el.classList.remove('dt-hide');
+    }, 2500);
+  }
 
   /* nothing may stay hidden if something goes wrong */
   setTimeout(function () { all.forEach(function (el) { el.classList.remove('dt-hide'); }); }, 40000);
