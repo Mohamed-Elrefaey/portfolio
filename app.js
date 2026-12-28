@@ -666,9 +666,11 @@
   var NS = 'http://www.w3.org/2000/svg';
   var POOL = 8;          /* max cursors on screen */
   /* every element is drawn on its own; there is no per-section cap */
-  var SEL = 'p,h1,h2,h3,h4,li,.sec-num,.sec-head,.big-line,.sec-sub,.contact-big,.row,.skill-col,.tl,' +
+  /* boxes are drawn round blocks, never round a word inside a line: a block is
+     a whole heading, a whole paragraph, a whole button, a whole card */
+  var SEL = 'p,h1,h2,h3,h4,li,.sec-head,.big-line,.sec-sub,.contact-big,.row,.skill-col,.tl,' +
             '.avail-card,.cert-card,.contact-link,.wa-wrap,.proj-title,.proj-desc,' +
-            '.proj-links,.proj-idx,.proj-kind,.fact,.fact-k,.fact-v,li>b,li>span,.row-num,.cert-year,' +
+            '.proj-links,.fact,' +
             '.hero-status,.hero-word,.hero-person,.signature,' +
             '.hero-role,.hero-intro,.cta,.hero-links,.reveal,.reveal-img,' +
             /* the containers too, at every level: the big card, the cards inside
