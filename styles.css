@@ -1072,7 +1072,7 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
 @media (prefers-reduced-motion:reduce){.draw-layer{display:none}.dt.dt-hide{opacity:1!important}}
 
 /* ================= v8: the real handwritten signature lives in the splash only ================= */
-.intro__mark{width:min(380px,58vw)}
+.intro__mark{width:min(640px,52vw)}
 .intro__signwrap{display:block;clip-path:inset(0 0 0 100%);animation:intro-sign .58s cubic-bezier(.45,0,.2,1) .04s forwards}
 .intro__sign{display:block;width:100%;height:auto;color:var(--ink)}
 .intro__name{display:block;margin-top:.9rem;text-align:center;font-family:var(--f-display);font-weight:500;
@@ -1082,7 +1082,7 @@ html[lang="en"] .intro__name{font-family:var(--f-mono);font-weight:400;font-size
 @keyframes intro-sign{to{clip-path:inset(0 0 0 0)}}
 @keyframes intro-name{to{opacity:.9}}
 @media (max-width:960px){
-  .intro__mark{width:min(280px,70vw)}
+  .intro__mark{width:min(320px,80vw)}
   .intro__signwrap{animation-duration:.46s}
   .intro__name{animation-delay:.24s;margin-top:.7rem;font-size:1.05rem}
   html[lang="en"] .intro__name{font-size:.72rem}
