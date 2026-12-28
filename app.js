@@ -628,8 +628,13 @@
   /* every element is drawn on its own; there is no per-section cap */
   var SEL = 'p,h1,h2,h3,h4,li,.sec-num,.sec-head,.big-line,.sec-sub,.contact-big,.row,.skill-col,.tl,' +
             '.avail-card,.cert-card,.contact-link,.wa-wrap,.proj,.proj-title,.proj-desc,.proj-shot,' +
-            '.proj-links,.proj-idx,.proj-kind,.fact,.hero-status,.hero-word,.hero-person,.signature,' +
-            '.hero-role,.hero-intro,.cta,.hero-links,.reveal,.reveal-img';
+            '.proj-links,.proj-idx,.proj-kind,.fact,.fact-k,.fact-v,li>b,li>span,.row-num,.cert-year,' +
+            '.hero-status,.hero-word,.hero-person,.signature,' +
+            '.hero-role,.hero-intro,.cta,.hero-links,.reveal,.reveal-img,' +
+            /* the containers too, at every level: the big card, the cards inside
+               it, and the elements inside those */
+            '.about-grid,.about-side,.rows,.stack,.cert-stack,.contact-links,' +
+            '.proj-body,.proj-top,.cert-meta,.avail-cta';
 
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -651,14 +656,11 @@
     if (el.closest('.intro') || el.closest('header') || el.closest('footer') || el.closest('.no-paint')) return false;
     return sizeOK(el);
   });
-  /* only the innermost ones: a container that holds another target is left alone
-     so its children are drawn one by one instead of the whole box at once */
-  var all = cands.filter(function (el) {
-    for (var i = 0; i < cands.length; i++) {
-      if (cands[i] !== el && el.contains(cands[i])) return false;
-    }
-    return true;
-  });
+  /* every level is drawn, not only the leaves: a big card gets its own box,
+     each card inside it gets its own, and each element inside that too.
+     Document order already runs parent before child, so a container is drawn
+     before anything it holds. */
+  var all = cands;
   if (!all.length) return;
 
   all.forEach(function (el) {
