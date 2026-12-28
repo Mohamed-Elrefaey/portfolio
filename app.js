@@ -1410,11 +1410,18 @@
     if (syncQueued) return;
     syncQueued = window.requestAnimationFrame(function () { syncQueued = 0; syncLayer(); });
   }
+  var lastW = window.innerWidth;
   function onViewportChange() {
+    queueSync();
+    /* only a change of width is a real resize. On a phone the address bar sliding
+       away fires a height-only resize on every scroll; revealing then would show
+       whole sections with no cursors, so those are ignored here */
+    var w = window.innerWidth;
+    if (w === lastW) return;
+    lastW = w;
     /* whatever the new screen shows comes on screen at once, in this same frame:
        the page is never blank while the drawing catches up */
     revealInViewNow();
-    queueSync();
     queueResize();
     setTimeout(revealInViewNow, 80);
     setTimeout(revealInViewNow, 260);
