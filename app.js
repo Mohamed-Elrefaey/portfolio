@@ -720,6 +720,9 @@
       var e = els[i];
       if (e.closest('.dt-hide')) continue;
       if (e.closest('.draw-layer')) continue;
+      /* the bar, the button and the ticker are furniture that sits over the
+         page: they are not something a box can cover up */
+      if (e.closest('header,.topbar,.wa-fab,.ticker')) continue;
       var hasText = false;
       for (var n = e.firstChild; n; n = n.nextSibling) {
         if (n.nodeType === 3 && n.nodeValue && n.nodeValue.replace(/\s+/g, '')) { hasText = true; break; }
