@@ -730,8 +730,22 @@
 
   /* everything is drawn in page coordinates: the layer scrolls with the page,
      so nothing depends on the address bar or on any viewport behaviour */
-  function scrollLeft() { return window.pageXOffset || document.documentElement.scrollLeft || 0; }
-  function scrollTop() { return window.pageYOffset || document.documentElement.scrollTop || 0; }
+  /* read the scroll position once per frame: eight cursors asking for it in a
+     row would otherwise each force the browser to settle the layout again */
+  var scX = 0, scY = 0, scAt = 0;
+  function scrollLeft() {
+    var t = Date.now();
+    if (t - scAt < 16) return scX;
+    scX = window.pageXOffset || document.documentElement.scrollLeft || 0;
+    scY = window.pageYOffset || document.documentElement.scrollTop || 0;
+    scAt = t;
+    return scX;
+  }
+  function scrollTop() {
+    if (Date.now() - scAt < 16) return scY;
+    scrollLeft();
+    return scY;
+  }
   function pageSize() {
     var de = document.documentElement;
     return {
@@ -1069,55 +1083,47 @@
   var TEXTY = /^(P|H1|H2|H3|H4|H5|H6|LI|A|BUTTON|SPAN|B|I|EM|STRONG|LABEL|INPUT|TEXTAREA|IMG|SVG|SMALL|CODE|TIME)$/;
   var parkAnchor = null, parkCheckedAt = 0, parkAnchorFree = true;
 
-  function centerClear(p) {
-    var W = window.innerWidth, H = window.innerHeight;
-    var el = document.elementFromPoint(Math.min(W - 1, Math.max(0, p.x)), Math.min(H - 1, Math.max(0, p.y)));
-    if (!el || el === document.body || el === document.documentElement) return true;
-    if (el.closest && el.closest('.draw-layer')) return true;
-    if (TEXTY.test(el.tagName)) return false;
-    if (el.closest && el.closest('header,.topbar,.wa-fab')) return false;
-    return !(el.closest && el.closest('a,button,p,h1,h2,h3,h4,h5,label,input,textarea,li'));
-  }
-
-  /* every word, link and picture on screen, as boxes. read from the layout, so
-     an element that is still hidden is counted too: the cursors must not wait
-     where a word is about to appear */
-  var textBoxes = null, textBoxesAt = 0, textBoxesY = -1;
-  function textLeaves() {
-    var y = scrollTop();
-    if (textBoxes && Date.now() - textBoxesAt < 400 && Math.abs(y - textBoxesY) < 2) return textBoxes;
-    var v = viewBox(), out = [];
+  /* every word, link and picture on screen, as boxes in page coordinates.
+     read once per drawing round and kept: a scroll does not change where the
+     words are, so the list survives scrolling and the park check stays cheap */
+  var textBoxes = null, textBoxesGen = -1, textBoxesAt = 0, textBoxesW = 0;
+  function textBoxesNow() {
+    var w = window.innerWidth;
+    if (textBoxes && textBoxesGen === gen && textBoxesW === w && Date.now() - textBoxesAt < 6000) return textBoxes;
+    var sx = scrollLeft(), sy = scrollTop(), out = [];
     var els = document.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,a,button,label,input,textarea,strong,em,small,code,time,span,b,i,img,svg,figcaption,blockquote,td,th');
     for (var k = 0; k < els.length; k++) {
       var e = els[k];
       if (e.closest && e.closest('.draw-layer')) continue;
-      if (getComputedStyle(e).display === 'none') continue;
       var hasText = false;
       for (var n = e.firstChild; n; n = n.nextSibling) {
         if (n.nodeType === 3 && n.nodeValue && n.nodeValue.replace(/\s+/g, '')) { hasText = true; break; }
       }
-      if (!hasText && !(e.tagName === 'IMG' || e.tagName === 'INPUT' || e.tagName === 'TEXTAREA')) continue;
+      if (!hasText && e.tagName !== 'IMG' && e.tagName !== 'INPUT' && e.tagName !== 'TEXTAREA') continue;
+      /* no getComputedStyle here: an element that is display:none has no client
+         rects anyway, and a hidden one keeps them, which is what we want */
       var rs = e.getClientRects();
       for (var j = 0; j < rs.length; j++) {
         var r = rs[j];
         if (r.width < 1 || r.height < 1) continue;
-        if (r.bottom < v.top || r.top > v.top + v.h) continue;
-        out.push(r);
+        out.push({ l: r.left + sx, r: r.right + sx, t: r.top + sy, b: r.bottom + sy });
       }
     }
-    textBoxes = out; textBoxesAt = Date.now(); textBoxesY = y;
+    textBoxes = out; textBoxesGen = gen; textBoxesAt = Date.now(); textBoxesW = w;
     return out;
   }
 
   /* is the whole eight-cursor column free of words? */
   function clearAround(p) {
-    var rs = textLeaves(), W = window.innerWidth;
+    var rs = textBoxesNow(), W = window.innerWidth;
+    var px = p.x + scrollLeft(), py = p.y + scrollTop();
     for (var i = 0; i < 8; i++) {
-      var x = p.x + (i % 2) * 15, y = p.y + i * 26;
-      if (x + 21 > W) return false;
+      var off = (i % 2) * 15;
+      if (p.x + off + 21 > W) return false;
+      var x = px + off, y = py + i * 26;
       for (var k = 0; k < rs.length; k++) {
         var r = rs[k];
-        if (x - 2 < r.right - 1 && x + 21 > r.left + 1 && y - 2 < r.bottom - 1 && y + 27 > r.top + 1) return false;
+        if (x - 2 < r.r - 1 && x + 21 > r.l + 1 && y - 2 < r.b - 1 && y + 27 > r.t + 1) return false;
       }
     }
     return true;
@@ -1132,7 +1138,6 @@
     var spots = [{ x: 66, y: bottom }, { x: 66, y: top }];
     for (var y = bottom; y > top; y -= 24) spots.push({ x: 66, y: y });
     for (var k = 0; k < spots.length; k++) {
-      if (!centerClear(spots[k])) continue;
       if (clearAround(spots[k])) { parkAnchorFree = true; return spots[k]; }
     }
     /* nothing free on the left: stay on the left edge, dimmed, rather than
