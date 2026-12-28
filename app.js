@@ -716,15 +716,12 @@
       layer.appendChild(c);
       cursors.push(c);
     }
-    /* the splash cursors park bottom-left; the page cursors start there, so the
-       handover from the curtain to the page is seamless */
-    if (introPlayed) {
-      cursors.forEach(function (c, i) {
-        var p = parkSpot(i);
-        place(c, p);
-        c.classList.add('on');
-      });
-    }
+    /* all eight cursors are always on screen: the ones with no work wait in the
+       corner, the others fly off to their element */
+    cursors.forEach(function (c, i) {
+      place(c, parkSpot(i));
+      c.classList.add('on');
+    });
   }
 
   function place(cur, p) {
@@ -889,6 +886,7 @@
       return Promise.resolve();
     }
     drew++;
+    cur._busy = true;
     cur.classList.add('on');
     return move(cur, { x: b.x0, y: b.y0 }, 250 + Math.random() * 150)
       .then(function () {
@@ -930,8 +928,8 @@
     }));
   }
 
-  var CONCURRENT = 8;   /* all eight cursors draw at the same time, each on its
-                           own element, and each moves on to the next one after */
+  var CONCURRENT = 3;   /* three draw at a time and the rest wait parked, so the page
+                           is built element after element, never in one burst */
 
   function dispatch() {
     if (jobs.length) ensureLayer();
@@ -939,10 +937,11 @@
     while (free.length && jobs.length && busy < CONCURRENT) {
       (function (cur, job) {
         busy++;
+        clearTimeout(job.guard);   /* its own drawing decides when it appears */
         drawOne(cur, job.el).then(function () {
-          clearTimeout(job.guard); busy--; free.push(cur); dispatch();
+          cur._busy = false; clearTimeout(job.guard); busy--; free.push(cur); dispatch();
         }, function () {
-          clearTimeout(job.guard); job.el.classList.remove('dt-hide'); busy--; free.push(cur); dispatch();
+          cur._busy = false; clearTimeout(job.guard); job.el.classList.remove('dt-hide'); busy--; free.push(cur); dispatch();
         });
       })(free.pop(), jobs.shift());
     }
@@ -953,7 +952,7 @@
     if (!el.classList.contains('dt-hide') || el._pfQ) return;
     el._pfQ = true;
     var job = { el: el };
-    job.guard = setTimeout(function () { el.classList.remove('dt-hide'); }, 9000);
+    job.guard = setTimeout(function () { el.classList.remove('dt-hide'); }, 20000);
     jobs.push(job);
     dispatch();
   }
@@ -981,6 +980,14 @@
   });
   window.addEventListener('scroll', sweepPassed, { passive: true });
   setTimeout(sweepPassed, 800);
+
+  /* while nothing is being drawn the cursors stay in the corner of the screen,
+     not in the corner of the page, so they are still there after a scroll */
+  window.addEventListener('scroll', function () {
+    cursors.forEach(function (c, i) {
+      if (c.classList.contains('on') && !c._busy) place(c, parkSpot(i));
+    });
+  }, { passive: true });
 
   var syncQueued = 0;
   function queueSync() {
