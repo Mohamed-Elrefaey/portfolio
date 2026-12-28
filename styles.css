@@ -17,6 +17,7 @@
   --on-accent:#f4fff9;
   --shadow:0 40px 80px -48px rgba(18,20,15,.55);
   --shadow-soft:0 20px 40px -30px rgba(18,20,15,.45);
+  --shadow-edge:0 -26px 52px -34px rgba(18,20,15,.6);
   --radius:26px;
   --f-display:'Alexandria','IBM Plex Sans Arabic',system-ui,sans-serif;
   --f-body:'IBM Plex Sans Arabic','Alexandria',system-ui,sans-serif;
@@ -39,6 +40,7 @@
   --on-accent:#05130e;
   --shadow:0 50px 90px -50px rgba(0,0,0,.9);
   --shadow-soft:0 24px 50px -34px rgba(0,0,0,.85);
+  --shadow-edge:0 -26px 52px -34px rgba(0,0,0,.9);
 }
 
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -286,7 +288,7 @@ ul,ol{list-style:none}
 /* ---------- project stack ---------- */
 .stack{display:grid;gap:clamp(1rem,2.4vw,1.6rem)}
 .proj{
-  position:sticky;top:calc(var(--bar) + 12px + var(--i) * 10px);
+  position:sticky;top:calc(var(--bar) + 12px);
   display:flex;flex-direction:column;
   gap:clamp(.9rem,2vw,1.5rem);
   padding:clamp(1rem,2.2vw,1.8rem);
@@ -294,9 +296,9 @@ ul,ol{list-style:none}
   border:1px solid var(--line);
   border-radius:var(--radius);
   background:var(--card);
-  box-shadow:var(--shadow);
+  box-shadow:var(--shadow),var(--shadow-edge);
   transform-origin:50% 0;
-  will-change:transform,opacity;
+  will-change:transform;
 }
 .proj-wide{gap:clamp(1rem,2vw,1.6rem);min-height:min(74svh,700px)}
 .proj-shot{order:-1;align-self:stretch;flex:1 1 auto;display:flex;flex-direction:column;justify-content:flex-end}
@@ -862,7 +864,7 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
 
 /* ================= v6: the same motion on mobile ================= */
 @media (max-width:960px){
-  .proj{position:sticky;top:calc(var(--bar) + 10px + var(--i,0) * 8px);min-height:0;height:auto;margin-bottom:16px}
+  .proj{position:sticky;top:calc(var(--bar) + 10px);min-height:0;height:auto;margin-bottom:16px}
   .deck .proj:last-child{margin-bottom:0}
   html[data-compact] .topbar{height:52px}
   html[data-compact] .mark-name{font-size:.8rem}
@@ -956,16 +958,16 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
    up hides the previous one completely instead of leaving its screenshot visible. */
 @media (max-width:960px){
   .proj{
-    top:calc(var(--bar) + 12px + var(--i,0) * 6px);
-    min-height:calc(100vh - var(--bar) - 12px - var(--i,0) * 6px);
-    min-height:calc(100svh - var(--bar) - 12px - var(--i,0) * 6px);
+    top:calc(var(--bar) + 12px);
+    min-height:calc(100vh - var(--bar) - 12px);
+    min-height:calc(100svh - var(--bar) - 12px);
     margin-bottom:0;
   }
 }
 @media (min-width:961px){
   .proj{
-    min-height:calc(100vh - var(--bar) - 20px - var(--i,0) * 10px);
-    min-height:calc(100svh - var(--bar) - 20px - var(--i,0) * 10px);
+    min-height:calc(100vh - var(--bar) - 20px);
+    min-height:calc(100svh - var(--bar) - 20px);
   }
 }
 .proj-shot{flex:1 1 auto;min-height:0}

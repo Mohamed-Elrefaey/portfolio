@@ -689,3 +689,65 @@
     els.forEach(function (el) { if (!el._pfDone) { el._pfDone = true; finish(el); } });
   }, 12000);
 })();
+
+/* ---------------- project deck: the next card covers the last one ----------------
+   Every card is pinned at the same spot and the card after it slides up over it,
+   the way the reference recording does it: the covered card shrinks back a touch
+   and lifts, so its top edge peeks above the card in front like a stack of sheets.
+   Scroll drives it, no clicks, transforms only, so it stays smooth on phones. */
+(function () {
+  'use strict';
+  var stack = document.querySelector('.stack');
+  if (!stack) return;
+  var cards = Array.prototype.slice.call(stack.querySelectorAll('.proj'));
+  if (cards.length < 2) return;
+
+  var LIFT = 6.5;     // px a covered card rises per card in front of it
+  var SHRINK = 0.03;  // how much a covered card scales down per card in front
+  var MAX_DEPTH = 2.5;
+  var progress = cards.map(function () { return 0; });
+  var frame = 0;
+
+  function restTop() {
+    var t = parseFloat(window.getComputedStyle(cards[0]).top);
+    return isFinite(t) ? t : 86;
+  }
+
+  function paint() {
+    frame = 0;
+    var vh = window.innerHeight || document.documentElement.clientHeight;
+    var top = restTop();
+    var travel = Math.max(1, vh - top);
+    var i, j, r, depth, tf, p;
+
+    for (i = 0; i < cards.length; i++) {
+      r = cards[i].getBoundingClientRect();
+      p = (vh - r.top) / travel;
+      progress[i] = p < 0 ? 0 : p > 1 ? 1 : p;
+    }
+
+    for (i = 0; i < cards.length; i++) {
+      depth = 0;
+      for (j = i + 1; j < cards.length; j++) depth += progress[j];
+      if (depth > MAX_DEPTH) depth = MAX_DEPTH;
+      if (depth < 0.002) {
+        if (cards[i].style.transform) cards[i].style.transform = '';
+        continue;
+      }
+      tf = 'translate3d(0,' + (-LIFT * depth).toFixed(2) + 'px,0) scale(' + (1 - SHRINK * depth).toFixed(4) + ')';
+      if (cards[i].style.transform !== tf) cards[i].style.transform = tf;
+    }
+  }
+
+  function queue() {
+    if (frame) return;
+    frame = window.requestAnimationFrame(paint);
+  }
+
+  window.addEventListener('scroll', queue, { passive: true });
+  window.addEventListener('resize', queue);
+  window.addEventListener('orientationchange', queue);
+  window.addEventListener('load', queue);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(queue);
+  queue();
+})();
