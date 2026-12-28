@@ -121,6 +121,12 @@ ul,ol{list-style:none}
 .nav a:hover{color:var(--ink);background:var(--line-soft)}
 
 .controls{display:flex;align-items:center;gap:.5rem;flex:0 0 auto}
+/* pinned to the edge of the bar: the brand's own text width changes when the
+   web font lands, and the buttons must not be dragged along with it */
+@media (max-width:960px){
+  .topbar{position:fixed}
+  .controls{position:absolute;inset-inline-end:var(--pad);top:50%;translate:0 -50%}
+}
 .lang{
   display:inline-flex;align-items:center;gap:.1rem;
   border:1px solid var(--line);border-radius:999px;padding:.18rem;
