@@ -813,6 +813,7 @@ html.lenis,html.lenis body{height:auto}
   .hero-meta li+li{padding-inline-start:0;border-inline-start:0}
   .hero-light i:nth-child(2),.hero-light i:nth-child(3){display:none}
   .hero-light i:nth-child(1){width:min(120vw,620px);top:38%}
+  .hero-light i::after{animation:none}
   .topbar{background:color-mix(in srgb,var(--paper) 92%,transparent)}
   .nav-plate{display:none}
 }
