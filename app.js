@@ -1410,7 +1410,15 @@
     if (syncQueued) return;
     syncQueued = window.requestAnimationFrame(function () { syncQueued = 0; syncLayer(); });
   }
-  function onViewportChange() { queueSync(); queueResize(); }
+  function onViewportChange() {
+    /* whatever the new screen shows comes on screen at once, in this same frame:
+       the page is never blank while the drawing catches up */
+    revealInViewNow();
+    queueSync();
+    queueResize();
+    setTimeout(revealInViewNow, 80);
+    setTimeout(revealInViewNow, 260);
+  }
   window.addEventListener('resize', onViewportChange);
   window.addEventListener('orientationchange', onViewportChange);
 
