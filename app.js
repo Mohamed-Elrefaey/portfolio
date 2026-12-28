@@ -883,32 +883,45 @@
       return Promise.resolve();
     }
     var b = boxEdges(el);
-    /* nothing is skipped for being small: it still takes its turn, it just does
-       not get a box drawn round it */
+    /* the cursor waits for its turn before it starts flying, so a box is never
+       drawn round something that will not be shown for another second */
     if (b.y1 - b.y0 < 8 || b.x1 - b.x0 < 8) {
-      return revealSlot().then(function () { el.classList.remove('dt-hide'); });
+      return turnSlot().then(function () { return revealNow(el); });
     }
     drew++;
     cur._busy = true;
     cur.classList.add('on');
+    /* the cursor sets off straight away and waits at the element until its turn
+       comes, so the box and the content arrive together */
     return move(cur, { x: b.x0, y: b.y0 }, 250 + Math.random() * 150)
-      .then(function () {
-        var box = makeBox(b.x0, b.y0, b.x1, b.y1);
-        /* every element takes its own time: no two boxes are drawn at one speed */
-        var dur = Math.round(250 + Math.random() * 250);
-        return traceBox(cur, el, box, dur).then(function () { return box; });
-      })
-      .then(function (box) {
-        var c = boxEdges(el);
-        var cx = Math.round((c.x0 + c.x1) / 2), cy = Math.round((c.y0 + c.y1) / 2);
-        return move(cur, { x: cx, y: cy }, 160)
-          .then(function () { return click(cur, cx, cy); })
-          .then(function () { return revealSlot().then(function () {
-            el.classList.remove('dt-hide');
-            setTimeout(function () { fadeBox(box); }, 460);
-            return wait(30);
-          }); });
-      });
+        .then(function () { return turnSlot(); })
+        .then(function () {
+          var box = makeBox(b.x0, b.y0, b.x1, b.y1);
+          /* every element takes its own time: no two boxes are drawn at one speed */
+          var dur = Math.round(250 + Math.random() * 250);
+          return traceBox(cur, el, box, dur).then(function () { return box; });
+        })
+        .then(function (box) {
+          var c = boxEdges(el);
+          var cx = Math.round((c.x0 + c.x1) / 2), cy = Math.round((c.y0 + c.y1) / 2);
+          return move(cur, { x: cx, y: cy }, 160)
+            .then(function () { return click(cur, cx, cy); })
+            .then(function () { return revealNow(el).then(function () {
+              setTimeout(function () { fadeBox(box); }, 460);
+              return wait(30);
+            }); });
+        });
+  }
+
+  /* the turn gate above has already spread the boxes out, so the element is
+     shown the moment its box closes instead of queueing a second time */
+  var revAt = 0;
+  function revealNow(el) {
+    var now = Date.now();
+    var at = Math.max(now, revAt);
+    revAt = at + 140;
+    function rm() { el.classList.remove('dt-hide'); }
+    return at > now ? wait(at - now).then(rm) : (rm(), Promise.resolve());
   }
 
   /* where the cursors wait between jobs: the corner away from the WhatsApp button */
@@ -946,6 +959,16 @@
     var now = Date.now();
     var at = Math.max(now, gateAt);
     gateAt = at + MIN_GAP;
+    return at > now ? wait(at - now) : Promise.resolve();
+  }
+
+  /* when a cursor is allowed to start drawing: the turns are spread out too, so
+     two boxes are never being drawn for the same moment */
+  var turnAt = 0;
+  function turnSlot() {
+    var now = Date.now();
+    var at = Math.max(now, turnAt);
+    turnAt = at + MIN_GAP;
     return at > now ? wait(at - now) : Promise.resolve();
   }
 
@@ -993,7 +1016,7 @@
         });
       })(takeCursor(), pickJob());
     }
-    if (!busy && !jobs.length) { batchStart = 0; clearTimeout(parkTimer); parkTimer = setTimeout(park, 320); }
+    if (!busy && !jobs.length) { batchStart = 0; turnAt = 0; revAt = 0; clearTimeout(parkTimer); parkTimer = setTimeout(park, 320); }
   }
 
   function enqueueEl(el) {
