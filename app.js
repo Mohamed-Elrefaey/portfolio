@@ -699,15 +699,6 @@
   }
   function sizeOK(el) { var r = el.getBoundingClientRect(); return r.width > 12 && r.height > 10; }
 
-  /* is any part of this element already shown? */
-  function hasShownChild(el) {
-    var kids = el.querySelectorAll('.dt');
-    for (var i = 0; i < kids.length; i++) {
-      if (!kids[i].classList.contains('dt-hide')) return true;
-    }
-    return false;
-  }
-
   /* ---- every element is its own job, at any depth: sections nested inside
      sections make no difference, and a wrapper never hides its contents ---- */
   var cands = [].slice.call(document.querySelectorAll(SEL)).filter(function (el) {
@@ -727,17 +718,6 @@
     el.classList.remove('reveal', 'reveal-img');
   });
 
-  /* a box goes round a leaf only. an element that holds another element from
-     this list is never a box target: it comes on screen by itself, and the
-     boxes belong to what is inside it. this is what stops a box ever covering
-     a child that is already showing */
-  all.forEach(function (el) {
-    for (var i = 0; i < all.length; i++) {
-      var o = all[i];
-      if (o !== el && el.contains(o)) { el._noBox = true; return; }
-    }
-  });
-
   var layer = null, svg = null, cursors = [];
   var introPlayed = root.getAttribute('data-intro') !== 'none';
 
@@ -750,22 +730,8 @@
 
   /* everything is drawn in page coordinates: the layer scrolls with the page,
      so nothing depends on the address bar or on any viewport behaviour */
-  /* read the scroll position once per frame: eight cursors asking for it in a
-     row would otherwise each force the browser to settle the layout again */
-  var scX = 0, scY = 0, scAt = 0;
-  function scrollLeft() {
-    var t = Date.now();
-    if (t - scAt < 16) return scX;
-    scX = window.pageXOffset || document.documentElement.scrollLeft || 0;
-    scY = window.pageYOffset || document.documentElement.scrollTop || 0;
-    scAt = t;
-    return scX;
-  }
-  function scrollTop() {
-    if (Date.now() - scAt < 16) return scY;
-    scrollLeft();
-    return scY;
-  }
+  function scrollLeft() { return window.pageXOffset || document.documentElement.scrollLeft || 0; }
+  function scrollTop() { return window.pageYOffset || document.documentElement.scrollTop || 0; }
   function pageSize() {
     var de = document.documentElement;
     return {
@@ -993,13 +959,6 @@
       function step(now) {
         /* the viewport changed under the pen: this box is already gone */
         if (g !== undefined && g !== gen) { resolve(); return; }
-        /* something else put this element on screen while the pen was moving:
-           a box round a visible element is exactly what must never happen, so
-           the box goes and the element simply stays */
-        if (!el.classList.contains('dt-hide')) {
-          if (box.parentNode) box.parentNode.removeChild(box);
-          resolve(); return;
-        }
         var p = Math.min(1, (now - t0) / dur);
         var e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
         var b = boxEdges(el);
@@ -1024,16 +983,10 @@
 
   function drawOne(cur, el) {
     if (!el.classList.contains('dt-hide')) return Promise.resolve();
-    /* a container is shown, never boxed */
-    if (el._noBox) return turnSlot().then(function () { return g === gen ? revealNow(el) : null; });
     var g = gen;
     /* nothing off screen is drawn: it waits until it is actually in view */
     if (!inView(el)) { hold(el); return Promise.resolve(); }
     var b = boxEdges(el);
-    /* a box is only drawn round something still dark: if any part of this
-       element is already on screen, drawing round it would put words inside an
-       open box, so it simply comes on and the cursors move to the next one */
-    if (hasShownChild(el)) { return turnSlot().then(function () { return g === gen ? revealNow(el) : null; }); }
     /* the cursor waits for its turn before it starts flying, so a box is never
        drawn round something that will not be shown for another second */
     if (b.y1 - b.y0 < 8 || b.x1 - b.x0 < 8) {
@@ -1045,7 +998,7 @@
     cur.classList.remove('parked');
     /* the cursor sets off straight away and waits at the element until its turn
        comes, so the box and the content arrive together */
-    return move(cur, { x: b.x0, y: b.y0 }, 60 + Math.random() * 35)
+    return move(cur, { x: b.x0, y: b.y0 }, 200 + Math.random() * 120)
         .then(function () {
           if (g !== gen) return null;
           /* it may have left the screen on the way: then it waits for the scroll
@@ -1067,11 +1020,10 @@
           if (g !== gen) return null;
           /* measured once more right before the box is drawn: an image that has
              just landed has already moved the element */
-          if (!el.classList.contains('dt-hide')) return null;
           var c0 = boxEdges(el);
           var box = makeBox(c0.x0, c0.y0, c0.x1, c0.y1);
           /* every element takes its own time: no two boxes are drawn at one speed */
-          var dur = Math.round(45 + Math.random() * 30);
+          var dur = Math.round(60 + Math.random() * 50);
           return traceBox(cur, el, box, dur, g).then(function () { return box; });
         })
         .then(function (box) {
@@ -1079,15 +1031,15 @@
           if (g !== gen) { if (box.parentNode) box.parentNode.removeChild(box); return; }
           var c = boxEdges(el);
           var cx = Math.round((c.x0 + c.x1) / 2), cy = Math.round((c.y0 + c.y1) / 2);
-          /* the element comes on screen the instant the box closes, and the
-             cursor is free that same moment for the next element: nothing is
-             spent on a gesture after the box */
-          return revealNow(el).then(function () {
-            /* the box goes in this same frame, before the element arrives: no
-               frame may show words inside a box that is still open */
-            if (box.parentNode) box.parentNode.removeChild(box);
-            return wait(16);
-          });
+          /* the element comes on screen the instant the box closes: the cursor
+             is what shows it, so nothing fades in behind the stroke */
+          return revealNow(el)
+            .then(function () { return move(cur, { x: cx, y: cy }, 160); })
+            .then(function () { return click(cur, cx, cy); })
+            .then(function () {
+              setTimeout(function () { fadeBox(box); }, 460);
+              return wait(30);
+            });
         });
   }
 
@@ -1097,7 +1049,7 @@
   function revealNow(el) {
     var now = Date.now();
     var at = Math.max(now, revAt);
-    revAt = at + 12;
+    revAt = at + 90;
     function rm() { el.classList.remove('dt-hide'); }
     return at > now ? wait(at - now).then(rm) : (rm(), Promise.resolve());
   }
@@ -1117,47 +1069,55 @@
   var TEXTY = /^(P|H1|H2|H3|H4|H5|H6|LI|A|BUTTON|SPAN|B|I|EM|STRONG|LABEL|INPUT|TEXTAREA|IMG|SVG|SMALL|CODE|TIME)$/;
   var parkAnchor = null, parkCheckedAt = 0, parkAnchorFree = true;
 
-  /* every word, link and picture on screen, as boxes in page coordinates.
-     read once per drawing round and kept: a scroll does not change where the
-     words are, so the list survives scrolling and the park check stays cheap */
-  var textBoxes = null, textBoxesGen = -1, textBoxesAt = 0, textBoxesW = 0;
-  function textBoxesNow() {
-    var w = window.innerWidth;
-    if (textBoxes && textBoxesGen === gen && textBoxesW === w && Date.now() - textBoxesAt < 6000) return textBoxes;
-    var sx = scrollLeft(), sy = scrollTop(), out = [];
+  function centerClear(p) {
+    var W = window.innerWidth, H = window.innerHeight;
+    var el = document.elementFromPoint(Math.min(W - 1, Math.max(0, p.x)), Math.min(H - 1, Math.max(0, p.y)));
+    if (!el || el === document.body || el === document.documentElement) return true;
+    if (el.closest && el.closest('.draw-layer')) return true;
+    if (TEXTY.test(el.tagName)) return false;
+    if (el.closest && el.closest('header,.topbar,.wa-fab')) return false;
+    return !(el.closest && el.closest('a,button,p,h1,h2,h3,h4,h5,label,input,textarea,li'));
+  }
+
+  /* every word, link and picture on screen, as boxes. read from the layout, so
+     an element that is still hidden is counted too: the cursors must not wait
+     where a word is about to appear */
+  var textBoxes = null, textBoxesAt = 0, textBoxesY = -1;
+  function textLeaves() {
+    var y = scrollTop();
+    if (textBoxes && Date.now() - textBoxesAt < 400 && Math.abs(y - textBoxesY) < 2) return textBoxes;
+    var v = viewBox(), out = [];
     var els = document.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,a,button,label,input,textarea,strong,em,small,code,time,span,b,i,img,svg,figcaption,blockquote,td,th');
     for (var k = 0; k < els.length; k++) {
       var e = els[k];
       if (e.closest && e.closest('.draw-layer')) continue;
+      if (getComputedStyle(e).display === 'none') continue;
       var hasText = false;
       for (var n = e.firstChild; n; n = n.nextSibling) {
         if (n.nodeType === 3 && n.nodeValue && n.nodeValue.replace(/\s+/g, '')) { hasText = true; break; }
       }
-      if (!hasText && e.tagName !== 'IMG' && e.tagName !== 'INPUT' && e.tagName !== 'TEXTAREA') continue;
-      /* no getComputedStyle here: an element that is display:none has no client
-         rects anyway, and a hidden one keeps them, which is what we want */
+      if (!hasText && !(e.tagName === 'IMG' || e.tagName === 'INPUT' || e.tagName === 'TEXTAREA')) continue;
       var rs = e.getClientRects();
       for (var j = 0; j < rs.length; j++) {
         var r = rs[j];
         if (r.width < 1 || r.height < 1) continue;
-        out.push({ l: r.left + sx, r: r.right + sx, t: r.top + sy, b: r.bottom + sy });
+        if (r.bottom < v.top || r.top > v.top + v.h) continue;
+        out.push(r);
       }
     }
-    textBoxes = out; textBoxesGen = gen; textBoxesAt = Date.now(); textBoxesW = w;
+    textBoxes = out; textBoxesAt = Date.now(); textBoxesY = y;
     return out;
   }
 
   /* is the whole eight-cursor column free of words? */
   function clearAround(p) {
-    var rs = textBoxesNow(), W = window.innerWidth;
-    var px = p.x + scrollLeft(), py = p.y + scrollTop();
+    var rs = textLeaves(), W = window.innerWidth;
     for (var i = 0; i < 8; i++) {
-      var off = (i % 2) * 15;
-      if (p.x + off + 21 > W) return false;
-      var x = px + off, y = py + i * 26;
+      var x = p.x + (i % 2) * 15, y = p.y + i * 26;
+      if (x + 21 > W) return false;
       for (var k = 0; k < rs.length; k++) {
         var r = rs[k];
-        if (x - 2 < r.r - 1 && x + 21 > r.l + 1 && y - 2 < r.b - 1 && y + 27 > r.t + 1) return false;
+        if (x - 2 < r.right - 1 && x + 21 > r.left + 1 && y - 2 < r.bottom - 1 && y + 27 > r.top + 1) return false;
       }
     }
     return true;
@@ -1172,6 +1132,7 @@
     var spots = [{ x: 66, y: bottom }, { x: 66, y: top }];
     for (var y = bottom; y > top; y -= 24) spots.push({ x: 66, y: y });
     for (var k = 0; k < spots.length; k++) {
+      if (!centerClear(spots[k])) continue;
       if (clearAround(spots[k])) { parkAnchorFree = true; return spots[k]; }
     }
     /* nothing free on the left: stay on the left edge, dimmed, rather than
@@ -1219,8 +1180,8 @@
 
   var CONCURRENT = 8;   /* all eight cursors stay at work; what is spread out is
                            when each element appears, never how many are working */
-  var STAGGER = 0;      /* nothing waits its turn: a cursor sets off the moment it has work */
-  var MIN_GAP = 16;     /* no two elements are revealed closer together than this,
+  var STAGGER = 250;    /* the eight set off one after another, in no fixed order */
+  var MIN_GAP = 40;     /* no two elements are revealed closer together than this,
                            whatever the cursors are doing */
   var batchStart = 0;
   var gateAt = 0;
@@ -1267,7 +1228,7 @@
   }
 
   function dispatch() {
-        if (jobs.length) ensureLayer();
+    if (jobs.length) ensureLayer();
     if (!free.length && !busy) free = cursors.slice();
     if (jobs.length && !batchStart) {
       batchStart = Date.now();
@@ -1350,12 +1311,12 @@
     lastY = y;
     var leap = jump > window.innerHeight * 0.6 || (moved > viewBox().h * 0.9 && now - ref.t <= 420);
     if (leap) {
-      /* nothing is shown by a jump itself: the boxes still on screen belong to
-         the old position, so they go, and the cursors draw what is here now */
       cancelDraws();
-      queueInView();
-      setTimeout(queueInView, 140);
-      setTimeout(queueInView, 380);
+      revealInViewNow();
+      /* the sticky deck and the pinned cards settle a frame or two later, so
+         look again before letting anything wait for another scroll */
+      setTimeout(revealInViewNow, 120);
+      setTimeout(revealInViewNow, 420);
     } else {
       sweepPassed();
     }
@@ -1389,11 +1350,13 @@
     syncLayer();
     lastY = scrollTop();
     cursors.forEach(function (c, i) { if (!c._busy) place(c, parkSpot(i)); });
-    /* the new screen is drawn element by element like any other screen: an
-       element comes on only when its own box closes */
+    /* first pass: everything on the new screen is shown at once, so the page is
+       never empty while it waits; the layout settling later gets a second look */
+    revealInViewNow();
+    setTimeout(revealInViewNow, 160);
+    setTimeout(revealInViewNow, 420);
+    setTimeout(revealInViewNow, 900);
     queueInView();
-    setTimeout(queueInView, 160);
-    setTimeout(queueInView, 420);
     if (!jobs.length && !busy) park();
   }
   function queueResize() { clearTimeout(rzTimer); rzTimer = setTimeout(afterResize, 140); }
@@ -1442,20 +1405,7 @@
     if (syncQueued) return;
     syncQueued = window.requestAnimationFrame(function () { syncQueued = 0; syncLayer(); });
   }
-  var lastW = window.innerWidth;
-  function onViewportChange() {
-    queueSync();
-    /* only a change of width is a real resize. On a phone the address bar sliding
-       away fires a height-only resize on every scroll; revealing then would show
-       whole sections with no cursors, so those are ignored here */
-    var w = window.innerWidth;
-    if (w === lastW) return;
-    lastW = w;
-    /* the new screen is drawn like any other: nothing appears without its box */
-    queueResize();
-    setTimeout(queueInView, 120);
-    setTimeout(queueInView, 320);
-  }
+  function onViewportChange() { queueSync(); queueResize(); }
   window.addEventListener('resize', onViewportChange);
   window.addEventListener('orientationchange', onViewportChange);
 
