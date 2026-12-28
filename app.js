@@ -5,7 +5,11 @@
   'use strict';
 
   var root = document.documentElement;
-  var reduce = false; /* motion runs on every device by design */
+  /* the reader decides: with reduced motion asked for, nothing moves at all */
+  var reduce = reduceMotion();
+  function reduceMotion() {
+    try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
+  }
 
   /* ---------------- theme ---------------- */
   var THEME_KEY = 'mh-theme';
@@ -215,7 +219,10 @@
 (function () {
   'use strict';
   var root = document.documentElement;
-  var reduce = false; /* motion runs on every device by design */
+  var reduce = reduceMotion();
+  function reduceMotion() {
+    try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
+  }
 
   /* hero name: fit to width in both languages, never clip */
   var nameEl = document.querySelector('.hero-name');
@@ -772,7 +779,9 @@
   function move(cur, to, dur) {
     var from = { x: cur._x || 0, y: cur._y || 0 };
     var a = cur.animate(curveFrames(from, to), { duration: dur, easing: 'cubic-bezier(.4,0,.22,1)', fill: 'forwards' });
+    cur._anim = a;
     return done(a).then(function () {
+      cur._anim = null;
       place(cur, to);
       try { a.cancel(); } catch (e) {}
     });
@@ -797,7 +806,9 @@
       { transform: tf(x0, y1) },
       { transform: tf(x0, y0) }
     ], { duration: dur, easing: 'cubic-bezier(.36,.68,.24,1)', fill: 'forwards' });
+    cur._anim = a;
     return done(a).then(function () {
+      cur._anim = null;
       place(cur, { x: x0, y: y0 });
       try { a.cancel(); } catch (e) {}
     });
@@ -816,7 +827,9 @@
       { transform: tf(x, y) + ' scale(.84)' },
       { transform: tf(x, y) + ' scale(1)' }
     ], { duration: 190, easing: 'ease-out', fill: 'forwards' });
+    cur._anim = b;
     return Promise.all([done(a), done(b)]).then(function () {
+      cur._anim = null;
       if (rp.parentNode) rp.parentNode.removeChild(rp);
       place(cur, { x: x, y: y });
       try { b.cancel(); } catch (e) {}
@@ -830,6 +843,36 @@
 
   /* ---- one element at a time: only the part that is on screen gets drawn ---- */
   var jobs = [], free = [], busy = 0, parkTimer = null;
+  var gen = 0, lastProgress = Date.now();
+
+  /* the viewport changed: whatever was being drawn is dropped, every box is
+     wiped, and the queue starts again from fresh measurements */
+  function cancelDraws() {
+    gen++;
+    if (svg) {
+      var bs = svg.querySelectorAll('.draw-box');
+      for (var i = 0; i < bs.length; i++) if (bs[i].parentNode) bs[i].parentNode.removeChild(bs[i]);
+    }
+    jobs.length = 0;
+    batchStart = 0; gateAt = 0; turnAt = 0; revAt = 0;
+    clearTimeout(parkTimer);
+    all.forEach(function (el) { el._pfQ = false; });
+    lastProgress = Date.now();
+  }
+
+  /* everything hidden that is on screen right now is shown, without a drawing */
+  function revealInViewNow() {
+    all.forEach(function (el) {
+      if (el.classList.contains('dt-hide') && inView(el)) el.classList.remove('dt-hide');
+    });
+  }
+
+  /* every hidden element that is on screen right now goes back in the queue */
+  function queueInView() {
+    all.forEach(function (el) {
+      if (el.classList.contains('dt-hide') && inView(el)) enqueueEl(el);
+    });
+  }
 
   /* only what is actually on screen counts: on a phone the visual viewport is
      smaller than the layout viewport, and an element hidden behind the bottom
@@ -843,7 +886,7 @@
   function inView(el) {
     var r = el.getBoundingClientRect();
     var v = viewBox();
-    return r.width > 0 && r.height > 0 && r.bottom > v.top + 4 && r.top < v.top + v.h - 8 && r.left < v.w;
+    return r.width > 0 && r.height > 0 && r.bottom > v.top + 4 && r.top < v.top + v.h && r.left < v.w;
   }
 
   function boxEdges(el) {
@@ -877,10 +920,12 @@
   /* the pen follows the element: every frame the box and the cursor are placed
      from the element's rect as it is right now, so scrolling with the pen on it
      keeps the box on the element */
-  function traceBox(cur, el, box, dur) {
+  function traceBox(cur, el, box, dur, g) {
     var t0 = performance.now();
     return new Promise(function (resolve) {
       function step(now) {
+        /* the viewport changed under the pen: this box is already gone */
+        if (g !== undefined && g !== gen) { resolve(); return; }
         var p = Math.min(1, (now - t0) / dur);
         var e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
         var b = boxEdges(el);
@@ -893,19 +938,26 @@
     });
   }
 
+  /* an element that is not on screen goes back to waiting for a scroll. The
+     observer is not re-armed more than twice a second, so an element that sits
+     in the bottom bar cannot make the queue spin */
+  function hold(el) {
+    el._pfQ = false;
+    if (Date.now() - (el._heldAt || 0) < 600) return;
+    el._heldAt = Date.now();
+    io.observe(el);
+  }
+
   function drawOne(cur, el) {
     if (!el.classList.contains('dt-hide')) return Promise.resolve();
+    var g = gen;
     /* nothing off screen is drawn: it waits until it is actually in view */
-    if (!inView(el)) {
-      el._pfQ = false;
-      io.observe(el);
-      return Promise.resolve();
-    }
+    if (!inView(el)) { hold(el); return Promise.resolve(); }
     var b = boxEdges(el);
     /* the cursor waits for its turn before it starts flying, so a box is never
        drawn round something that will not be shown for another second */
     if (b.y1 - b.y0 < 8 || b.x1 - b.x0 < 8) {
-      return turnSlot().then(function () { return revealNow(el); });
+      return turnSlot().then(function () { return g === gen ? revealNow(el) : null; });
     }
     drew++;
     cur._busy = true;
@@ -914,27 +966,35 @@
        comes, so the box and the content arrive together */
     return move(cur, { x: b.x0, y: b.y0 }, 200 + Math.random() * 120)
         .then(function () {
+          if (g !== gen) return null;
           /* it may have left the screen on the way: then it waits for the scroll
              that brings it back instead of taking a turn now */
-          if (!inView(el)) { el._pfQ = false; io.observe(el); return null; }
-          return turnSlot().then(function () { return inView(el) ? true : 'gone'; });
+          if (!inView(el)) { hold(el); return null; }
+          return turnSlot().then(function () { return g === gen && inView(el) ? true : 'gone'; });
         })
         .then(function (ok) {
           if (ok === null) return;
-          if (ok === 'gone') { el._pfQ = false; io.observe(el); return; }
-          return drawHere(cur, el, b);
+          if (ok === 'gone') { hold(el); return; }
+          return drawHere(cur, el, b, g);
         });
   }
 
-  function drawHere(cur, el, b) {
+  function drawHere(cur, el, b, g) {
+    if (g !== gen) return Promise.resolve();
     return Promise.resolve()
         .then(function () {
-          var box = makeBox(b.x0, b.y0, b.x1, b.y1);
+          if (g !== gen) return null;
+          /* measured once more right before the box is drawn: an image that has
+             just landed has already moved the element */
+          var c0 = boxEdges(el);
+          var box = makeBox(c0.x0, c0.y0, c0.x1, c0.y1);
           /* every element takes its own time: no two boxes are drawn at one speed */
           var dur = Math.round(160 + Math.random() * 160);
-          return traceBox(cur, el, box, dur).then(function () { return box; });
+          return traceBox(cur, el, box, dur, g).then(function () { return box; });
         })
         .then(function (box) {
+          if (!box) return;
+          if (g !== gen) { if (box.parentNode) box.parentNode.removeChild(box); return; }
           var c = boxEdges(el);
           var cx = Math.round((c.x0 + c.x1) / 2), cy = Math.round((c.y0 + c.y1) / 2);
           return move(cur, { x: cx, y: cy }, 160)
@@ -957,15 +1017,25 @@
     return at > now ? wait(at - now).then(rm) : (rm(), Promise.resolve());
   }
 
-  /* where the cursors wait between jobs: the corner away from the WhatsApp button */
+  /* where the cursors wait between jobs: the free bottom-right corner, clear of
+     the WhatsApp button that sits in that same corner */
+  function fabSpace() {
+    var f = document.querySelector('.wa-fab');
+    if (!f) return 0;
+    var r = f.getBoundingClientRect();
+    var v = viewBox();
+    if (!(r.width > 0 && r.height > 0)) return 0;
+    if (r.bottom < v.top || r.top > v.top + v.h) return 0;
+    if (window.getComputedStyle(f).opacity === '0') return 0;
+    return Math.round(r.height + 18);
+  }
   function parkSpot(i) {
     var W = window.innerWidth, H = window.innerHeight;
-    var rtl = document.documentElement.dir === 'rtl';
     var col = i % 4, row = Math.floor(i / 4);
     var dx = col * 17 + row * 9;
     return {
-      x: Math.round((rtl ? W - 44 - dx : 44 + dx) + scrollLeft()),
-      y: Math.round(H - 58 - row * 17 - col * 3 + scrollTop())
+      x: Math.round(W - 34 - dx + scrollLeft()),
+      y: Math.round(H - 26 - fabSpace() - row * 17 - col * 3 + scrollTop())
     };
   }
 
@@ -1037,15 +1107,23 @@
     while (free.length && jobs.length && busy < CONCURRENT) {
       (function (cur, job) {
         busy++;
+        lastProgress = Date.now();
         clearTimeout(job.guard);   /* its own drawing decides when it appears */
         var off = batchStart + (cur._rank || 0) * STAGGER * 7 - Date.now();
+        function release() {
+          cur._busy = false;
+          busy = Math.max(0, busy - 1);
+          if (free.indexOf(cur) < 0) free.push(cur);
+          lastProgress = Date.now();
+          dispatch();
+        }
         (off > 0 ? wait(off) : Promise.resolve()).then(function () {
           return drawOne(cur, job.el);
         }).then(function () {
-          cur._busy = false; busy--; free.push(cur); dispatch();
+          release();
         }, function () {
           revealSlot().then(function () { job.el.classList.remove('dt-hide'); });
-          cur._busy = false; busy--; free.push(cur); dispatch();
+          release();
         });
       })(takeCursor(), pickJob());
     }
@@ -1075,29 +1153,100 @@
       io.unobserve(en.target);
       enqueueEl(en.target);
     });
-  }, { rootMargin: '0px 0px -6% 0px', threshold: 0 });
+  }, { rootMargin: '0px', threshold: 0 });
 
   /* nothing is observed until the curtain is gone, so the hero is not drawn
      behind it */
 
-  window.addEventListener('scroll', sweepPassed, { passive: true });
   setTimeout(sweepPassed, 800);
 
-  /* while nothing is being drawn the cursors stay in the corner of the screen,
-     not in the corner of the page, so they are still there after a scroll */
-  window.addEventListener('scroll', function () {
+  /* one leap down the page must not leave a screen full of nothing: everything
+     that lands on screen is shown at once, and only what comes after it later
+     is drawn */
+  var lastY = scrollTop();
+  var scrollQueued = 0;
+  function onScrollTick() {
+    scrollQueued = 0;
+    var y = scrollTop();
+    var jump = Math.abs(y - lastY);
+    lastY = y;
+    if (jump > window.innerHeight * 0.85) {
+      cancelDraws();
+      revealInViewNow();
+      /* the sticky deck and the pinned cards settle a frame or two later, so
+         look again before letting anything wait for another scroll */
+      setTimeout(revealInViewNow, 120);
+      setTimeout(revealInViewNow, 420);
+    } else {
+      sweepPassed();
+    }
+    /* a cursor is never left behind off screen after a scroll */
     cursors.forEach(function (c, i) {
-      if (c.classList.contains('on') && !c._busy) place(c, parkSpot(i));
+      if (c.classList.contains('on') && !c._busy && !c._anim) place(c, parkSpot(i));
     });
-  }, { passive: true });
+  }
+  function onScroll() {
+    if (scrollQueued) return;
+    scrollQueued = window.requestAnimationFrame(onScrollTick);
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+
+  /* a new viewport means new measurements: stop drawing, re-measure, and put
+     every hidden element that is on screen back in the queue */
+  var rzTimer = null;
+  function afterResize() {
+    cancelDraws();
+    ensureLayer();
+    syncLayer();
+    lastY = scrollTop();
+    cursors.forEach(function (c, i) { if (!c._busy) place(c, parkSpot(i)); });
+    queueInView();
+    /* the new layout settles a moment later: queue again what is on screen */
+    setTimeout(queueInView, 320);
+    if (!jobs.length && !busy) park();
+  }
+  function queueResize() { clearTimeout(rzTimer); rzTimer = setTimeout(afterResize, 140); }
+
+  /* a picture that lands late moves everything under it: measure again */
+  var mediaTimer = null;
+  document.addEventListener('load', function (e) {
+    var t = e.target;
+    if (!t || !t.tagName || !/^(IMG|VIDEO|IFRAME|SOURCE|PICTURE)$/.test(t.tagName)) return;
+    clearTimeout(mediaTimer);
+    mediaTimer = setTimeout(function () {
+      if (!busy) return;
+      cancelDraws();
+      queueInView();
+    }, 120);
+  }, true);
+
+  /* nothing may stay stuck: a cursor left off screen goes back to the corner,
+     and a draw that stopped responding gives its cursor back */
+  setInterval(function () {
+    if (!cursors.length) return;
+    var W = window.innerWidth, v = viewBox();
+    cursors.forEach(function (c, i) {
+      if (c._anim) return;
+      var r = c.getBoundingClientRect();
+      var off = r.right < -4 || r.left > W + 4 || r.bottom < v.top - 4 || r.top > v.top + v.h + 4;
+      if (off) place(c, parkSpot(i));
+    });
+    if (busy && Date.now() - lastProgress > 2500) {
+      busy = 0;
+      cursors.forEach(function (c) { c._busy = false; });
+      free = cursors.slice();
+      dispatch();
+    }
+  }, 500);
 
   var syncQueued = 0;
   function queueSync() {
     if (syncQueued) return;
     syncQueued = window.requestAnimationFrame(function () { syncQueued = 0; syncLayer(); });
   }
-  window.addEventListener('resize', queueSync);
-  window.addEventListener('orientationchange', queueSync);
+  function onViewportChange() { queueSync(); queueResize(); }
+  window.addEventListener('resize', onViewportChange);
+  window.addEventListener('orientationchange', onViewportChange);
 
   /* the hero is drawn once the curtain is gone, so the same eight cursors that
      wrote the name carry straight on into the page. Nothing here may depend on
