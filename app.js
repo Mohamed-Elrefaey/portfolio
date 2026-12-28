@@ -421,8 +421,17 @@
            sits right under the fixed bar instead of halfway down the screen */
         var head = t.querySelector('.sec-head') || t;
         var bar = document.querySelector('.topbar');
-        var off = -((bar ? bar.getBoundingClientRect().height : 74) + 14);
-        lenis.scrollTo(head, { offset: off });
+        var off = (bar ? bar.getBoundingClientRect().height : 74) + 14;
+        var top = Math.round(head.getBoundingClientRect().top + window.pageYOffset - off);
+        lenis.scrollTo(top, { duration: 1 });
+        /* the smooth scroll can be cut short by anything else moving the page:
+           put it exactly where it belongs once it has had time to land */
+        [900, 1500, 2100].forEach(function (ms) {
+          setTimeout(function () {
+            var d = head.getBoundingClientRect().top - off;
+            if (Math.abs(d) > 8) window.scrollBy(0, d);
+          }, ms);
+        });
       });
     });
   } else {
