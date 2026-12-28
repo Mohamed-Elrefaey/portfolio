@@ -674,9 +674,9 @@
   var NCUR = 6;              /* cursors on screen at once */
   var MAXOPEN = 6;           /* boxes open at the same moment */
   var MINSTART = 40;        /* ms between the start of one box and the next */
-  var TRACE = 200;           /* ms to draw one box */
-  var HOLD = 70;            /* ms the finished box stays */
-  var FADE = 130;            /* ms the box takes to go */
+  var TRACE = 950;           /* ms to draw one box */
+  var HOLD = 120;            /* ms the finished box stays */
+  var FADE = 220;            /* ms the box takes to go */
 
   var SEL = 'p,h1,h2,h3,h4,li,.sec-num,.sec-head,.sec-sub,.big-line,.contact-big,.row,.skill-col,.tl,' +
             '.avail-card,.cert-card,.contact-link,.proj-title,.proj-desc,.proj-top,.proj-links,.tags li,' +
@@ -704,7 +704,17 @@
 
   /* a block waits hidden until a cursor comes for it: the space it takes is kept
      (visibility, not display), so the page never jumps when it appears */
-  for (var h = 0; h < cands.length; h++) cands[h].classList.add('dt', 'dt-hide');
+  /* only blocks that really carry laid-out words are held back: anything with
+     no text of its own is left alone, so it can never "appear without a frame" */
+  for (var h = 0; h < cands.length; h++) {
+    var el0 = cands[h];
+    if (!hasWords(el0)) continue;
+    var tr0 = textRect(el0);
+    /* a sliver too small to hold a frame is never hidden in the first place:
+       nothing can then "appear" without a frame round it */
+    if (!tr0 || tr0.right - tr0.left < 26 || tr0.bottom - tr0.top < 14) continue;
+    el0.classList.add('dt', 'dt-hide');
+  }
 
   var layer = null, svg = null, curs = [], open = 0, lastStart = 0, started = false;
 
@@ -1008,7 +1018,7 @@
 
   /* the one place that shows a block: the same tick the drawing reaches it, or
      the safety net below if the drawing never came */
-  function revealEl(el) {
+  function revealEl(el, why) {
     if (!el || !el.classList) return;
     clearTimeout(el._safe);
     if (!el.classList.contains('dt-hide')) return;
@@ -1045,6 +1055,9 @@
     var best = -1, bestD = Infinity;
     for (var k = 0; k < queue.length; k++) {
       var el2 = queue[k];
+      /* only what is on screen right now: the rest keeps its place in the queue
+         and is drawn when it comes back */
+      if (!inViewNow(el2)) continue;
       var b2 = edges(el2);
       /* two frames in the same column, one under the other, look like a queue
          of highlights: a new one keeps its distance from those already open */
@@ -1076,9 +1089,9 @@
     }
     var el = queue.splice(best, 1)[0];
     el._queued = false;
-    if (!hasWords(el)) { el._drawn = true; revealEl(el); pump(); return; }
+    if (!hasWords(el)) { el._drawn = true; revealEl(el, 'nowords'); pump(); return; }
     var b = edges(el);
-    if (b.x1 - b.x0 < 24 || b.y1 - b.y0 < 14) { el._drawn = true; revealEl(el); pump(); return; }
+    if (b.x1 - b.x0 < 24 || b.y1 - b.y0 < 14) { el._drawn = true; revealEl(el, 'tiny'); pump(); return; }
     openX.push(b.x0); openY.push(b.y0);
     el._boxX = b.x0; el._boxY = b.y0;
     drawBox(el, c);
@@ -1100,7 +1113,7 @@
        clear of any words in its way, slowing down as it arrives */
     var from = { x: c.x, y: c.y };
     var ctrl = curveControl(from, { x: b.x0, y: b.y0 });
-    var flyDur = Math.min(320, Math.max(140, 90 + Math.hypot(b.x0 - from.x, b.y0 - from.y) * 0.45));
+    var flyDur = Math.min(450, Math.max(350, 300 + Math.hypot(b.x0 - from.x, b.y0 - from.y) * 0.25));
     var t0 = 0;
     function step(ts) {
       if (!t0) t0 = ts;
@@ -1115,17 +1128,17 @@
         window.requestAnimationFrame(step);
         return;
       }
-      c.x = b.x0; c.y = b.y0;
+      c.x = Math.max(2, b.x0); c.y = b.y0;
       if (!step.start) step.start = ts;
       var p = Math.min(1, (ts - step.start) / TRACE);
       /* the block comes on while the frame is still being drawn round it: the
          arrow is on it, the line is behind the arrow, then the words arrive */
-      if (p >= 0.35) revealEl(el);
+      if (p >= 0.35) revealEl(el, 'box');
       var e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
       var bb = edges(el);
       var q = pathTo(bb, e);
       c.path.setAttribute('d', q.d);
-      c.x = q.x; c.y = q.y;
+      c.x = Math.max(2, q.x); c.y = q.y;
       c.el.style.transform = 'translate3d(' + c.x.toFixed(1) + 'px,' + c.y.toFixed(1) + 'px,0)';
       point(c);
       if (p < 1) { window.requestAnimationFrame(step); return; }
@@ -1148,7 +1161,7 @@
           for (var xi = openX.length - 1; xi >= 0; xi--) {
             if (Math.abs(openX[xi] - el._boxX) < 1 && Math.abs(openY[xi] - el._boxY) < 1) { openX.splice(xi, 1); openY.splice(xi, 1); }
           }
-          revealEl(el);
+          revealEl(el, 'close');
           c.next = performance.now() + rand(300, 900);
           pump();
         };
@@ -1179,10 +1192,11 @@
       if (!el.classList.contains('dt-hide')) continue;
       if (!inViewNow(el)) { el._seenAt = 0; continue; }
       if (!el._seenAt) { el._seenAt = now; continue; }
-      if (now - el._seenAt > 4000) revealEl(el);
+      if (now - lastStart < 2000) { el._seenAt = now; continue; }
+      if (now - el._seenAt > 2000) revealEl(el, 'stall');
     }
   }, 400);
-  setTimeout(function () { for (var i = 0; i < cands.length; i++) revealEl(cands[i]); }, 12000);
+  setTimeout(function () { for (var i = 0; i < cands.length; i++) revealEl(cands[i], 'sweep'); }, 45000);
 
   function start() {
     if (started) return;
