@@ -982,6 +982,13 @@
       function step(now) {
         /* the viewport changed under the pen: this box is already gone */
         if (g !== undefined && g !== gen) { resolve(); return; }
+        /* something else put this element on screen while the pen was moving:
+           a box round a visible element is exactly what must never happen, so
+           the box goes and the element simply stays */
+        if (!el.classList.contains('dt-hide')) {
+          if (box.parentNode) box.parentNode.removeChild(box);
+          resolve(); return;
+        }
         var p = Math.min(1, (now - t0) / dur);
         var e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
         var b = boxEdges(el);
@@ -1047,6 +1054,7 @@
           if (g !== gen) return null;
           /* measured once more right before the box is drawn: an image that has
              just landed has already moved the element */
+          if (!el.classList.contains('dt-hide')) return null;
           var c0 = boxEdges(el);
           var box = makeBox(c0.x0, c0.y0, c0.x1, c0.y1);
           /* every element takes its own time: no two boxes are drawn at one speed */
