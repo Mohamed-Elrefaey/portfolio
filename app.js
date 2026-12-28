@@ -834,6 +834,7 @@
       return Promise.resolve();
     }
     var cx = Math.round((x0 + x1) / 2), cy = Math.round((y0 + y1) / 2);
+    drew++;
     cur.classList.add('on');
     return move(cur, { x: x0, y: y0 }, 250 + Math.random() * 150)
       .then(function () {
@@ -938,20 +939,24 @@
   }
 
   /* the hero is drawn once the curtain is gone, so the same eight cursors that
-     wrote the name carry straight on into the page */
-  var started = false;
+     wrote the name carry straight on into the page. Nothing here may depend on
+     the curtain finishing: a hard timer starts the drawing anyway. */
+  var started = false, drew = 0;
   function startHero() {
     if (started) return;
     started = true;
     ensureLayer();
     heroEls.forEach(function (el) { enqueueEl(el); });
+    /* if not a single element got drawn in three seconds, show the page as it is */
+    setTimeout(function () { if (!drew) revealAll(); }, 3000);
   }
   (function waitIntro(t0) {
     var state = root.getAttribute('data-intro');
     if (state === 'done' || state === 'none' || !document.querySelector('.intro')) { startHero(); return; }
-    if (Date.now() - t0 > 9000) { startHero(); return; }
+    if (Date.now() - t0 > 3500) { startHero(); return; }
     setTimeout(function () { waitIntro(t0); }, 60);
   })(Date.now());
+  setTimeout(startHero, 4000);
 
   /* nothing may stay hidden if something goes wrong */
   setTimeout(function () { all.forEach(function (el) { el.classList.remove('dt-hide'); }); }, 22000);
