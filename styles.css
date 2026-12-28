@@ -132,7 +132,7 @@ ul,ol{list-style:none}
   border:1px solid var(--line);border-radius:999px;padding:.18rem;
   font-family:var(--f-mono);font-size:.72rem;
 }
-.lang span{padding:.28rem .5rem;border-radius:999px;color:var(--muted);transition:.25s}
+.lang span{padding:.28rem 0;width:1.62rem;text-align:center;border-radius:999px;color:var(--muted);transition:.25s}
 .lang span.on{background:var(--ink);color:var(--paper)}
 .themes{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;padding:.18rem}
 .themes button{
@@ -142,6 +142,9 @@ ul,ol{list-style:none}
 .themes button.on{background:var(--ink);color:var(--paper)}
 .burger{display:none;width:2.2rem;height:2.2rem;place-items:center;gap:5px}
 .burger i{display:block;width:18px;height:1.5px;background:var(--ink);transition:.3s}
+
+/* nothing is laid out until the stylesheet and the fonts are in */
+html.fonts-wait body{display:none}
 
 /* ---------- hero ---------- */
 .hero{
