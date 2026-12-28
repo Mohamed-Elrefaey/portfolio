@@ -665,9 +665,10 @@
 (function () {
   var root = document.documentElement;
   if (root.getAttribute('data-draw') === 'off') return;
-  var still = false;
-  try { still = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
-  if (still || !window.requestAnimationFrame || !document.body) return;
+  /* the cursors draw on every device, whatever its motion setting says: the
+     reduced-motion preference is left to the heavy things (smooth scroll,
+     parallax, auto-scroll), never to the arrows that are the whole effect */
+  if (!window.requestAnimationFrame || !document.body) return;
 
   var NS = 'http://www.w3.org/2000/svg';
   var NCUR = 6;              /* cursors on screen at once */
@@ -792,7 +793,10 @@
       } else {
         c.x += c.vx; c.y += c.vy;
       }
+      /* a cursor can never sit off the screen or at zero: it is kept inside the
+         view it is working on, whatever the scroll or the resize did */
       c.x = clamp(c.x, 2, vw() - 22);
+      c.y = clamp(c.y, sy() + 8, sy() + vh() - 30);
       c.el.style.transform = 'translate3d(' + c.x.toFixed(1) + 'px,' + c.y.toFixed(1) + 'px,0)';
       point(c);
     }

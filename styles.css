@@ -1105,7 +1105,7 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
 [data-theme="dark"] .draw-cur svg path{fill:#f6f3ea;stroke:#0c0e0a}
 .draw-ripple{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;
   border:1.5px solid #2b6cf6;pointer-events:none}
-@media (prefers-reduced-motion:reduce){.draw-layer{display:none}.dt.dt-hide{opacity:1!important;visibility:visible}}
+@media (prefers-reduced-motion:reduce){.dt.dt-hide{opacity:1!important;visibility:visible}}
 
 /* ================= v8: the real handwritten signature lives in the splash only ================= */
 .intro__mark{width:min(640px,52vw)}
