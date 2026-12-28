@@ -1317,6 +1317,13 @@
       var off = r.right < -4 || r.left > W + 4 || r.bottom < v.top - 4 || r.top > v.top + v.h + 4;
       if (off) place(c, parkSpot(i));
     });
+    /* an element that was still hidden when the cursors parked can appear
+       under them: look again and move if the spot is no longer clear */
+    if (!busy && !jobs.length && parkAnchor && !clearAround(parkAnchor)) {
+      parkAnchor = freeAnchor();
+      cursors.forEach(function (c, i) { if (!c._busy && !c._anim) place(c, parkSpot(i)); });
+      markParked();
+    }
     if (busy && Date.now() - lastProgress > 2500) {
       busy = 0;
       cursors.forEach(function (c) { c._busy = false; });
