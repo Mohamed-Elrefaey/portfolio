@@ -720,9 +720,6 @@
       var e = els[i];
       if (e.closest('.dt-hide')) continue;
       if (e.closest('.draw-layer')) continue;
-      /* the bar, the button and the ticker are furniture that sits over the
-         page: they are not something a box can cover up */
-      if (e.closest('header,.topbar,.wa-fab,.ticker')) continue;
       var hasText = false;
       for (var n = e.firstChild; n; n = n.nextSibling) {
         if (n.nodeType === 3 && n.nodeValue && n.nodeValue.replace(/\s+/g, '')) { hasText = true; break; }
@@ -1123,9 +1120,6 @@
           /* measured once more right before the box is drawn: an image that has
              just landed has already moved the element */
           var c0 = boxEdges(el);
-          /* the flight took a moment and something may have come on screen
-             under this box since: look once more, right before the pen starts */
-          if (!boxAreaClear(c0)) { return revealNow(el).then(function () { return null; }); }
           var box = makeBox(c0.x0, c0.y0, c0.x1, c0.y1);
           /* every element takes its own time: no two boxes are drawn at one speed */
           var dur = Math.round(55 + Math.random() * 35);
