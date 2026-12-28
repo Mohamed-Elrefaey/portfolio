@@ -1083,8 +1083,10 @@
              cursor is free that same moment for the next element: nothing is
              spent on a gesture after the box */
           return revealNow(el).then(function () {
-            setTimeout(function () { fadeBox(box); }, 320);
-            return wait(20);
+            /* the box goes in this same frame, before the element arrives: no
+               frame may show words inside a box that is still open */
+            if (box.parentNode) box.parentNode.removeChild(box);
+            return wait(16);
           });
         });
   }
