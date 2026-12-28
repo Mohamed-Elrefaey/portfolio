@@ -1035,7 +1035,7 @@
     var dx = col * 17 + row * 9;
     return {
       x: Math.round(W - 34 - dx + scrollLeft()),
-      y: Math.round(H - 26 - fabSpace() - row * 17 - col * 3 + scrollTop())
+      y: Math.round(H - 44 - fabSpace() - row * 17 - col * 3 + scrollTop())
     };
   }
 
