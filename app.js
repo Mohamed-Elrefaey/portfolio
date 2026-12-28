@@ -623,7 +623,7 @@
   var NS = 'http://www.w3.org/2000/svg';
   var POOL = 8;          /* max cursors on screen */
   var PER = 12;          /* max elements drawn per section */
-  var HERO_SEL = '.hero-status,.hero-word,.hero-person,.hero-role,.hero-intro,.cta,.hero-links';
+  var HERO_SEL = '.hero-status,.hero-word,.hero-person,.signature,.hero-role,.hero-intro,.cta,.hero-links';
   var SEL = '.sec-head,.big-line,.sec-sub,.contact-big,.about-grid>*,.row,.skill-col,.tl,.avail-card,.cert-card,.contact-link,.wa-wrap,.proj';
 
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
