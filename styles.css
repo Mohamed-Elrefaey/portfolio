@@ -1070,3 +1070,13 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
 .draw-ripple{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;
   border:1.5px solid #2b6cf6;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.draw-layer{display:none}.dt.dt-hide{opacity:1!important}}
+
+/* ================= v7: the handwritten signature takes the hero name's place ================= */
+.hero-name{justify-content:center;align-items:center;gap:0}
+.hero-sign{display:block;width:min(100%,66%);max-width:100%;margin-inline:auto;line-height:0;color:var(--ink);white-space:normal}
+.hero-sign-svg{display:block;width:100%;height:auto}
+.hero-sign-text{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+@media (max-width:960px){
+  .hero-name{padding-inline:var(--gutter)}
+  .hero-sign{width:min(100%,calc(min(17vw,64px) * 5.2))}
+}
