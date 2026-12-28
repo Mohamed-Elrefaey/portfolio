@@ -821,10 +821,19 @@
   /* ---- one element at a time: only the part that is on screen gets drawn ---- */
   var jobs = [], free = [], busy = 0, parkTimer = null;
 
+  /* only what is actually on screen counts: on a phone the visual viewport is
+     smaller than the layout viewport, and an element hidden behind the bottom
+     bar is not on screen */
+  function viewBox() {
+    var vv = window.visualViewport;
+    return vv
+      ? { top: vv.offsetTop || 0, h: vv.height, w: vv.width }
+      : { top: 0, h: window.innerHeight, w: window.innerWidth };
+  }
   function inView(el) {
     var r = el.getBoundingClientRect();
-    var W = window.innerWidth, H = window.innerHeight;
-    return r.width > 0 && r.height > 0 && r.bottom > 4 && r.top < H - 4 && r.right > 0 && r.left < W;
+    var v = viewBox();
+    return r.width > 0 && r.height > 0 && r.bottom > v.top + 4 && r.top < v.top + v.h - 8 && r.left < v.w;
   }
 
   function boxEdges(el) {
@@ -893,12 +902,26 @@
     cur.classList.add('on');
     /* the cursor sets off straight away and waits at the element until its turn
        comes, so the box and the content arrive together */
-    return move(cur, { x: b.x0, y: b.y0 }, 250 + Math.random() * 150)
-        .then(function () { return turnSlot(); })
+    return move(cur, { x: b.x0, y: b.y0 }, 200 + Math.random() * 120)
+        .then(function () {
+          /* it may have left the screen on the way: then it waits for the scroll
+             that brings it back instead of taking a turn now */
+          if (!inView(el)) { el._pfQ = false; io.observe(el); return null; }
+          return turnSlot().then(function () { return inView(el) ? true : 'gone'; });
+        })
+        .then(function (ok) {
+          if (ok === null) return;
+          if (ok === 'gone') { el._pfQ = false; io.observe(el); return; }
+          return drawHere(cur, el, b);
+        });
+  }
+
+  function drawHere(cur, el, b) {
+    return Promise.resolve()
         .then(function () {
           var box = makeBox(b.x0, b.y0, b.x1, b.y1);
           /* every element takes its own time: no two boxes are drawn at one speed */
-          var dur = Math.round(250 + Math.random() * 250);
+          var dur = Math.round(160 + Math.random() * 160);
           return traceBox(cur, el, box, dur).then(function () { return box; });
         })
         .then(function (box) {
@@ -919,7 +942,7 @@
   function revealNow(el) {
     var now = Date.now();
     var at = Math.max(now, revAt);
-    revAt = at + 140;
+    revAt = at + 90;
     function rm() { el.classList.remove('dt-hide'); }
     return at > now ? wait(at - now).then(rm) : (rm(), Promise.resolve());
   }
@@ -948,7 +971,7 @@
   var CONCURRENT = 8;   /* all eight cursors stay at work; what is spread out is
                            when each element appears, never how many are working */
   var STAGGER = 250;    /* the eight set off one after another, in no fixed order */
-  var MIN_GAP = 240;    /* no two elements are revealed closer together than this,
+  var MIN_GAP = 120;    /* no two elements are revealed closer together than this,
                            whatever the cursors are doing */
   var batchStart = 0;
   var gateAt = 0;
