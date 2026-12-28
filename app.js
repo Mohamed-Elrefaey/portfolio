@@ -625,9 +625,11 @@
 
   var NS = 'http://www.w3.org/2000/svg';
   var POOL = 8;          /* max cursors on screen */
-  var PER = 12;          /* max elements drawn per section */
-  var HERO_SEL = '.hero-status,.hero-word,.hero-person,.signature,.hero-role,.hero-intro,.cta,.hero-links';
-  var SEL = '.sec-head,.big-line,.sec-sub,.contact-big,.about-grid>*,.row,.skill-col,.tl,.avail-card,.cert-card,.contact-link,.wa-wrap,.proj';
+  /* every element is drawn on its own; there is no per-section cap */
+  var SEL = 'p,h1,h2,h3,h4,li,.sec-num,.sec-head,.big-line,.sec-sub,.contact-big,.row,.skill-col,.tl,' +
+            '.avail-card,.cert-card,.contact-link,.wa-wrap,.proj,.proj-title,.proj-desc,.proj-shot,' +
+            '.proj-links,.proj-idx,.proj-kind,.fact,.hero-status,.hero-word,.hero-person,.signature,' +
+            '.hero-role,.hero-intro,.cta,.hero-links,.reveal,.reveal-img';
 
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -643,27 +645,25 @@
   }
   function sizeOK(el) { var r = el.getBoundingClientRect(); return r.width > 12 && r.height > 10; }
 
-  /* ---- pick what gets drawn: hero first, then each section on scroll ---- */
-  var groups = [];
-  var hero = document.querySelector('.hero');
-  if (hero) {
-    var ht = [].slice.call(hero.querySelectorAll(HERO_SEL)).filter(sizeOK);
-    if (ht.length) groups.push({ el: hero, targets: ht.slice(0, PER), delay: 0 });
-  }
-  [].slice.call(document.querySelectorAll('section.sec')).forEach(function (sec) {
-    var t = [].slice.call(sec.querySelectorAll(SEL)).filter(sizeOK).slice(0, PER);
-    if (t.length) groups.push({ el: sec, targets: t, delay: 0 });
+  /* ---- every element is its own job, at any depth: sections nested inside
+     sections make no difference, and a wrapper never hides its contents ---- */
+  var cands = [].slice.call(document.querySelectorAll(SEL)).filter(function (el) {
+    if (el.closest('.intro') || el.closest('header') || el.closest('footer') || el.closest('.no-paint')) return false;
+    return sizeOK(el);
   });
-  if (!groups.length) return;
+  /* only the innermost ones: a container that holds another target is left alone
+     so its children are drawn one by one instead of the whole box at once */
+  var all = cands.filter(function (el) {
+    for (var i = 0; i < cands.length; i++) {
+      if (cands[i] !== el && el.contains(cands[i])) return false;
+    }
+    return true;
+  });
+  if (!all.length) return;
 
-  var all = [];
-  groups.forEach(function (g) {
-    g.el._pfg = g;
-    g.targets.forEach(function (el) {
-      all.push(el);
-      el.classList.add('dt', 'dt-hide');
-      el.classList.remove('reveal', 'reveal-img');
-    });
+  all.forEach(function (el) {
+    el.classList.add('dt', 'dt-hide');
+    el.classList.remove('reveal', 'reveal-img');
   });
 
   var layer = null, svg = null, cursors = [];
@@ -971,8 +971,6 @@
     });
   }
 
-  var heroEls = groups.length && groups[0].el === hero ? groups[0].targets : [];
-
   var io = new IntersectionObserver(function (entries) {
     entries.forEach(function (en) {
       if (!en.isIntersecting) return;
@@ -981,9 +979,9 @@
     });
   }, { rootMargin: '0px 0px -6% 0px', threshold: 0 });
 
-  all.forEach(function (el) {
-    if (heroEls.indexOf(el) === -1) io.observe(el);
-  });
+  /* nothing is observed until the curtain is gone, so the hero is not drawn
+     behind it */
+
   window.addEventListener('scroll', sweepPassed, { passive: true });
   setTimeout(sweepPassed, 800);
 
@@ -1011,7 +1009,7 @@
     if (started) return;
     started = true;
     ensureLayer();
-    heroEls.forEach(function (el) { io.observe(el); });
+    all.forEach(function (el) { if (el.classList.contains('dt-hide')) io.observe(el); });
     /* if not a single element got drawn in three seconds, show the page as it is */
     setTimeout(function () { if (!drew) revealAll(); }, 3000);
   }
@@ -1024,7 +1022,7 @@
   setTimeout(startHero, 4000);
 
   /* nothing may stay hidden if something goes wrong */
-  setTimeout(function () { all.forEach(function (el) { el.classList.remove('dt-hide'); }); }, 22000);
+  setTimeout(function () { all.forEach(function (el) { el.classList.remove('dt-hide'); }); }, 40000);
 })();
 
 /* ---------------- project deck: the next card covers the last one ----------------
