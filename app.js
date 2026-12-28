@@ -627,14 +627,20 @@
   var POOL = 8;          /* max cursors on screen */
   /* every element is drawn on its own; there is no per-section cap */
   var SEL = 'p,h1,h2,h3,h4,li,.sec-num,.sec-head,.big-line,.sec-sub,.contact-big,.row,.skill-col,.tl,' +
-            '.avail-card,.cert-card,.contact-link,.wa-wrap,.proj,.proj-title,.proj-desc,.proj-shot,' +
+            '.avail-card,.cert-card,.contact-link,.wa-wrap,.proj-title,.proj-desc,' +
             '.proj-links,.proj-idx,.proj-kind,.fact,.fact-k,.fact-v,li>b,li>span,.row-num,.cert-year,' +
             '.hero-status,.hero-word,.hero-person,.signature,' +
             '.hero-role,.hero-intro,.cta,.hero-links,.reveal,.reveal-img,' +
             /* the containers too, at every level: the big card, the cards inside
                it, and the elements inside those */
-            '.about-grid,.about-side,.rows,.stack,.cert-stack,.contact-links,' +
-            '.proj-body,.proj-top,.cert-meta,.avail-cta';
+            '.about-grid,.about-side,.rows,.cert-stack,.contact-links,' +
+            '.cert-meta,.avail-cta';
+  /* pictures and every kind of media stay exactly where they are: they are never
+     hidden and never drawn, and neither is any block that holds one */
+  var MEDIA = 'img,picture,video,iframe,canvas,object,embed';
+  /* the project cards are furniture like the pictures: only the words inside
+     them are drawn */
+  var KEEP = '.proj,.proj-body,.proj-top,.proj-shot,.stack,.proj-media';
 
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -654,6 +660,7 @@
      sections make no difference, and a wrapper never hides its contents ---- */
   var cands = [].slice.call(document.querySelectorAll(SEL)).filter(function (el) {
     if (el.closest('.intro') || el.closest('header') || el.closest('footer') || el.closest('.no-paint')) return false;
+    if (el.matches(MEDIA) || el.matches(KEEP) || el.querySelector(MEDIA)) return false;
     return sizeOK(el);
   });
   /* every level is drawn, not only the leaves: a big card gets its own box,
