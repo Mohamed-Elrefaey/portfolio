@@ -987,6 +987,30 @@
   /* the pen follows the element: every frame the box and the cursor are placed
      from the element's rect as it is right now, so scrolling with the pen on it
      keeps the box on the element */
+  /* anything readable on screen inside this rectangle? three points are enough
+     to catch a line of text and cheap enough to run every frame */
+  function visibleInside(b) {
+    var sx = scrollLeft(), sy = scrollTop();
+    var pts = [[0.5, 0.5], [0.2, 0.35], [0.8, 0.7]];
+    for (var i = 0; i < pts.length; i++) {
+      var x = b.x0 + (b.x1 - b.x0) * pts[i][0] - sx;
+      var y = b.y0 + (b.y1 - b.y0) * pts[i][1] - sy;
+      if (x < 0 || y < 0 || x > window.innerWidth - 1 || y > window.innerHeight - 1) continue;
+      var hit = document.elementFromPoint(x, y);
+      if (!hit || hit === document.body || hit === document.documentElement) continue;
+      if (hit.closest && hit.closest('.draw-layer')) continue;
+      var own = '';
+      for (var n = hit.firstChild; n; n = n.nextSibling) {
+        if (n.nodeType === 3 && n.nodeValue && n.nodeValue.replace(/\s+/g, '')) { own = n.nodeValue; break; }
+      }
+      if (!own) continue;
+      var st = window.getComputedStyle(hit);
+      if (st.visibility === 'hidden' || parseFloat(st.opacity) < 0.05) continue;
+      return true;
+    }
+    return false;
+  }
+
   function traceBox(cur, el, box, dur, g) {
     var t0 = performance.now();
     return new Promise(function (resolve) {
@@ -997,6 +1021,12 @@
            a box round a visible element is exactly what must never happen, so
            the box goes and the element simply stays */
         if (!el.classList.contains('dt-hide')) {
+          if (box.parentNode) box.parentNode.removeChild(box);
+          resolve(); return;
+        }
+        /* and if anything readable is showing inside the box right now, the box
+           goes this same frame: it never sits on words */
+        if (visibleInside(b)) {
           if (box.parentNode) box.parentNode.removeChild(box);
           resolve(); return;
         }
