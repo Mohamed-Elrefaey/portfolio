@@ -699,6 +699,15 @@
   }
   function sizeOK(el) { var r = el.getBoundingClientRect(); return r.width > 12 && r.height > 10; }
 
+  /* is any part of this element already shown? */
+  function hasShownChild(el) {
+    var kids = el.querySelectorAll('.dt');
+    for (var i = 0; i < kids.length; i++) {
+      if (!kids[i].classList.contains('dt-hide')) return true;
+    }
+    return false;
+  }
+
   /* ---- every element is its own job, at any depth: sections nested inside
      sections make no difference, and a wrapper never hides its contents ---- */
   var cands = [].slice.call(document.querySelectorAll(SEL)).filter(function (el) {
@@ -1001,6 +1010,10 @@
     /* nothing off screen is drawn: it waits until it is actually in view */
     if (!inView(el)) { hold(el); return Promise.resolve(); }
     var b = boxEdges(el);
+    /* a box is only drawn round something still dark: if any part of this
+       element is already on screen, drawing round it would put words inside an
+       open box, so it simply comes on and the cursors move to the next one */
+    if (hasShownChild(el)) { return turnSlot().then(function () { return g === gen ? revealNow(el) : null; }); }
     /* the cursor waits for its turn before it starts flying, so a box is never
        drawn round something that will not be shown for another second */
     if (b.y1 - b.y0 < 8 || b.x1 - b.x0 < 8) {
