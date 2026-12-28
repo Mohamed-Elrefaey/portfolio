@@ -1134,8 +1134,12 @@
   function leftMarginX() {
     var rs = textLeaves(), minLeft = Infinity;
     for (var k = 0; k < rs.length; k++) if (rs[k].left < minLeft) minLeft = rs[k].left;
+    /* the whole arrow (19px wide) stays inside the screen: 8px off the edge on
+       a phone, 10px on a wide screen, never less even when the margin is tight */
+    var minX = window.innerWidth < 600 ? 8 : 10;
     var x = Math.round(minLeft - 22);
-    if (!isFinite(x) || x < 2) x = 2;
+    if (!isFinite(x) || x < minX) x = minX;
+    if (x + 19 > window.innerWidth) x = Math.max(0, window.innerWidth - 19);
     return x;
   }
 
