@@ -343,7 +343,7 @@
         var col = i % 4, row = Math.floor(i / 4), dx = col * 17 + row * 9;
         var to = { x: rtl ? W - 44 - dx : 44 + dx, y: H - 58 - row * 17 - col * 3 };
         c.animate([{ transform: c.style.transform }, { transform: tf(to.x, to.y) }],
-          { duration: 300, easing: 'cubic-bezier(.4,0,.22,1)', fill: 'forwards' });
+          { duration: 180, easing: 'cubic-bezier(.4,0,.22,1)', fill: 'forwards' });
       });
     }
 
@@ -366,7 +366,7 @@
       if (t0 < 0) t0 = now;
       var done = true;
       /* the writing never holds the page longer than this, whatever the frames do */
-      var hard = (now - t0) > 1000;
+      var hard = (now - t0) > 620;
       for (var i = 0; i < N_CUR; i++) {
         var t = hard ? 1 : (now - t0 - starts[i]) / durs[i];
         if (t <= 0) { done = false; continue; }
@@ -394,7 +394,7 @@
     setTimeout(function () {
       root.setAttribute('data-intro', 'done');
       if (introEl && introEl.parentNode) introEl.parentNode.removeChild(introEl);
-    }, 420);
+    }, 340);
   }
   if (reduce) {
     root.setAttribute('data-intro', 'none');
@@ -1401,7 +1401,9 @@
   }
   (function waitIntro(t0) {
     var state = root.getAttribute('data-intro');
-    if (state === 'done' || state === 'none' || !document.querySelector('.intro')) { startHero(); return; }
+    /* the curtain is already on its way out at 'open': the cursors can start
+       drawing underneath it instead of waiting for it to finish */
+    if (state === 'open' || state === 'done' || state === 'none' || !document.querySelector('.intro')) { startHero(); return; }
     if (Date.now() - t0 > 3500) { startHero(); return; }
     setTimeout(function () { waitIntro(t0); }, 60);
   })(Date.now());
