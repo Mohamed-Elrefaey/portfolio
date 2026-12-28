@@ -1022,6 +1022,7 @@
              just landed has already moved the element */
           var c0 = boxEdges(el);
           var box = makeBox(c0.x0, c0.y0, c0.x1, c0.y1);
+          box._el = el;
           /* every element takes its own time: no two boxes are drawn at one speed */
           var dur = Math.round(60 + Math.random() * 50);
           return traceBox(cur, el, box, dur, g).then(function () { return box; });
@@ -1438,16 +1439,21 @@
   /* safety net: an element that sits in view for a third of a second without
      its box coming is shown anyway, and nothing anywhere stays hidden for more
      than five seconds. a black screen is worse than a missing box */
+  function dropBoxFor(el) {
+    if (!svg) return;
+    var bs = svg.querySelectorAll('.draw-box');
+    for (var i = 0; i < bs.length; i++) if (bs[i]._el === el && bs[i].parentNode) bs[i].parentNode.removeChild(bs[i]);
+  }
   var bornAt = Date.now();
   setInterval(function () {
     var now = Date.now();
     for (var i = 0; i < all.length; i++) {
       var el = all[i];
       if (!el.classList.contains('dt-hide')) { el._inViewAt = 0; continue; }
-      if (now - bornAt > 5000) { el.classList.remove('dt-hide'); continue; }
+      if (now - bornAt > 5000) { dropBoxFor(el); el.classList.remove('dt-hide'); continue; }
       if (inView(el)) {
         if (!el._inViewAt) el._inViewAt = now;
-        else if (now - el._inViewAt > 300) { el.classList.remove('dt-hide'); }
+        else if (now - el._inViewAt > 300) { dropBoxFor(el); el.classList.remove('dt-hide'); }
       } else {
         el._inViewAt = 0;
       }
