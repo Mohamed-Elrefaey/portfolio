@@ -32,7 +32,7 @@ jobs:
           for f in assets/graduation-certificate.jpg; do
             if [ ! -f "$f" ]; then
               mkdir -p "$(dirname "$f")"
-              curl -fsSL "https://mohamedelrefaey.surge.sh/$f" -o "$f"
+              curl -fsSL "https://mohamedelrefaey.surge.sh/$f" -o "$f" || rm -f "$f"
             fi
           done
 
