@@ -727,6 +727,17 @@
     el.classList.remove('reveal', 'reveal-img');
   });
 
+  /* a box goes round a leaf only. an element that holds another element from
+     this list is never a box target: it comes on screen by itself, and the
+     boxes belong to what is inside it. this is what stops a box ever covering
+     a child that is already showing */
+  all.forEach(function (el) {
+    for (var i = 0; i < all.length; i++) {
+      var o = all[i];
+      if (o !== el && el.contains(o)) { el._noBox = true; return; }
+    }
+  });
+
   var layer = null, svg = null, cursors = [];
   var introPlayed = root.getAttribute('data-intro') !== 'none';
 
@@ -1013,6 +1024,8 @@
 
   function drawOne(cur, el) {
     if (!el.classList.contains('dt-hide')) return Promise.resolve();
+    /* a container is shown, never boxed */
+    if (el._noBox) return turnSlot().then(function () { return g === gen ? revealNow(el) : null; });
     var g = gen;
     /* nothing off screen is drawn: it waits until it is actually in view */
     if (!inView(el)) { hold(el); return Promise.resolve(); }
