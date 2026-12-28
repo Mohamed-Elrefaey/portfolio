@@ -769,13 +769,12 @@
     });
   }
 
+  /* no pathLength and no dashes: the path itself is grown frame by frame, so
+     every engine draws the same line (Safari ignores pathLength for dashes) */
   function makeBox(x0, y0, x1, y1) {
     var p = document.createElementNS(NS, 'path');
     p.setAttribute('class', 'draw-box');
-    p.setAttribute('d', 'M' + x0 + ' ' + y0 + 'H' + x1 + 'V' + y1 + 'H' + x0 + 'Z');
-    p.setAttribute('pathLength', '1');
-    p.style.strokeDasharray = '1';
-    p.style.strokeDashoffset = '1';
+    p.setAttribute('d', 'M' + x0 + ' ' + y0);
     svg.appendChild(p);
     return p;
   }
@@ -931,7 +930,8 @@
     }));
   }
 
-  var CONCURRENT = 2;   /* elements are drawn one after another, not all at once */
+  var CONCURRENT = 8;   /* all eight cursors draw at the same time, each on its
+                           own element, and each moves on to the next one after */
 
   function dispatch() {
     if (jobs.length) ensureLayer();
