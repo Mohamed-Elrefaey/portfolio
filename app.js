@@ -968,7 +968,7 @@
     cur.classList.remove('parked');
     /* the cursor sets off straight away and waits at the element until its turn
        comes, so the box and the content arrive together */
-    return move(cur, { x: b.x0, y: b.y0 }, 110 + Math.random() * 70)
+    return move(cur, { x: b.x0, y: b.y0 }, 200 + Math.random() * 120)
         .then(function () {
           if (g !== gen) return null;
           /* it may have left the screen on the way: then it waits for the scroll
@@ -993,7 +993,7 @@
           var c0 = boxEdges(el);
           var box = makeBox(c0.x0, c0.y0, c0.x1, c0.y1);
           /* every element takes its own time: no two boxes are drawn at one speed */
-          var dur = Math.round(90 + Math.random() * 90);
+          var dur = Math.round(60 + Math.random() * 50);
           return traceBox(cur, el, box, dur, g).then(function () { return box; });
         })
         .then(function (box) {
@@ -1001,7 +1001,7 @@
           if (g !== gen) { if (box.parentNode) box.parentNode.removeChild(box); return; }
           var c = boxEdges(el);
           var cx = Math.round((c.x0 + c.x1) / 2), cy = Math.round((c.y0 + c.y1) / 2);
-          return move(cur, { x: cx, y: cy }, 90)
+          return move(cur, { x: cx, y: cy }, 160)
             .then(function () { return click(cur, cx, cy); })
             .then(function () { return revealNow(el).then(function () {
               setTimeout(function () { fadeBox(box); }, 460);
@@ -1016,7 +1016,7 @@
   function revealNow(el) {
     var now = Date.now();
     var at = Math.max(now, revAt);
-    revAt = at + 50;
+    revAt = at + 90;
     function rm() { el.classList.remove('dt-hide'); }
     return at > now ? wait(at - now).then(rm) : (rm(), Promise.resolve());
   }
@@ -1048,9 +1048,9 @@
   /* is there any word, link or button under this spot? */
   function clearAround(p) {
     var W = window.innerWidth, H = window.innerHeight;
-    /* the whole cluster: it spreads up and to the left of the anchor */
-    var xs = [p.x - 62, p.x - 40, p.x - 18, p.x + 12];
-    var ys = [p.y - 42, p.y - 28, p.y - 14, p.y + 20];
+    /* the whole cluster: a narrow column down the left edge */
+    var xs = [p.x - 6, p.x + 18];
+    var ys = [p.y - 10, p.y + 30, p.y + 70, p.y + 110, p.y + 140];
     for (var a = 0; a < xs.length; a++) {
       for (var b = 0; b < ys.length; b++) {
         var x = Math.min(W - 1, Math.max(0, xs[a])), y = Math.min(H - 1, Math.max(0, ys[b]));
@@ -1066,23 +1066,18 @@
 
   /* the edges of the screen, in the order they are worth trying */
   function freeAnchor() {
-    var W = window.innerWidth, v = viewBox(), fab = fabSpace();
-    var bottom = v.top + v.h - 58 - fab, top = v.top + 100;
-    /* walk both edges of the screen, every few pixels, looking for a strip with
-       no words in it: first the corners, then the two edges, then the very
-       bottom and top strips */
-    var spots = [{ x: W - 76, y: bottom }, { x: 76, y: bottom },
-                 { x: 76, y: v.top + v.h - 24 }, { x: W - 76, y: top }];
-    var step = 26;
-    for (var y = bottom; y > top; y -= step) {
-      spots.push({ x: W - 76, y: y });
-      spots.push({ x: 76, y: y });
-    }
+    var v = viewBox();
+    var bottom = v.top + v.h - 150, top = v.top + 100;
+    /* the cursors wait down the LEFT edge: walk that column every few pixels
+       and take the first stretch with no words in it */
+    var spots = [{ x: 66, y: bottom }, { x: 66, y: top }];
+    for (var y = bottom; y > top; y -= 24) spots.push({ x: 66, y: y });
     for (var k = 0; k < spots.length; k++) {
       if (!centerClear(spots[k])) continue;
       if (clearAround(spots[k])) { parkAnchorFree = true; return spots[k]; }
     }
-    /* nowhere free: stay in the corner, dimmed, rather than sitting on a word */
+    /* nothing free on the left: stay on the left edge, dimmed, rather than
+       sitting on a word */
     parkAnchorFree = false;
     return spots[0];
   }
@@ -1098,11 +1093,11 @@
 
   function parkSpot(i) {
     var a = anchorNow(false);
-    var col = i % 4, row = Math.floor(i / 4);
-    var dx = col * 12 + row * 7;
+    /* one narrow column down the left edge, spaced out so the eight never sit
+       on top of each other */
     return {
-      x: Math.round(a.x - dx + scrollLeft()),
-      y: Math.round(a.y - row * 13 - col * 3 + scrollTop())
+      x: Math.round(a.x + (i % 2) * 15 + scrollLeft()),
+      y: Math.round(a.y + i * 16 + scrollTop())
     };
   }
 
@@ -1126,8 +1121,8 @@
 
   var CONCURRENT = 8;   /* all eight cursors stay at work; what is spread out is
                            when each element appears, never how many are working */
-  var STAGGER = 125;    /* the eight set off one after another, in no fixed order */
-  var MIN_GAP = 65;     /* no two elements are revealed closer together than this,
+  var STAGGER = 250;    /* the eight set off one after another, in no fixed order */
+  var MIN_GAP = 40;     /* no two elements are revealed closer together than this,
                            whatever the cursors are doing */
   var batchStart = 0;
   var gateAt = 0;

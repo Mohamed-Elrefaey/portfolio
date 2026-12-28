@@ -661,7 +661,11 @@ ul,ol{list-style:none}
   margin:0;display:flex;justify-content:space-between;align-items:baseline;
   gap:calc(var(--figure) * .37);
   font-family:var(--f-display);font-weight:800;
-  font-size:var(--name-max);line-height:1;letter-spacing:-.03em;
+  /* the name is sized here, before the first paint: its two words measure
+     9.22px of width for every 1px of font size, so this is the same number the
+     script would work out, and the script then has nothing to change */
+  font-size:min(var(--name-max), calc((100vw - 2 * var(--gutter)) / 9.22));
+  line-height:1;letter-spacing:-.03em;
   z-index:2;
 }
 .hero-word{display:block;white-space:nowrap;will-change:transform,opacity}
@@ -781,7 +785,7 @@ html.lenis,html.lenis body{height:auto}
 @media (max-width:960px){
   .hero{height:auto;min-height:0;padding:calc(var(--bar) + 30px) var(--gutter) 34px;overflow:visible}
   .hero-status{position:static;justify-content:center;margin:0 0 14px;text-align:center;font-size:11px;letter-spacing:.1em}
-  .hero-name{position:static;translate:none;justify-content:center;gap:.2em;font-size:min(17vw,64px);margin:0 0 6px}
+  .hero-name{position:static;translate:none;justify-content:center;gap:.2em;font-size:min(17vw,64px,calc((100vw - 2 * var(--gutter)) / 9.22));margin:0 0 6px}
   .hero-figure{position:relative;left:auto;translate:none;width:100%;height:auto;display:block}
   .hero-person{height:min(52svh,460px);margin:0 auto}
   .signature{left:auto;right:0;top:1%;bottom:auto;width:clamp(4.2rem,19vw,6.5rem);opacity:.95}
