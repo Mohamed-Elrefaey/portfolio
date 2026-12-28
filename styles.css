@@ -373,18 +373,19 @@ section[id],div[id].sec{scroll-margin-top:calc(var(--bar) + 10px)}
   background:color-mix(in srgb,#000 55%,transparent);color:#fff;
 }
 
-.pos-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(.6rem,1.4vw,1rem)}
-.phones{display:flex;gap:clamp(.6rem,1.4vw,1rem);justify-content:center;align-items:flex-start;margin-top:auto}
+.pos-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(.6rem,1.4vw,1rem);flex:1 1 auto;min-height:0;align-content:center}
+.phones{display:flex;gap:clamp(.6rem,1.4vw,1rem);justify-content:center;align-items:center;flex:1 1 auto;min-height:0}
 .phones img{width:100%;max-width:220px;height:auto;border-radius:22px;border:1px solid var(--line);background:var(--paper-2);box-shadow:var(--shadow-soft)}
 @media (max-width:560px){.phones img{max-width:31%}}
 .pos{
-  display:flex;flex-direction:column;gap:.15rem;
+  display:grid;grid-template-rows:1fr auto auto;gap:.15rem;min-height:0;
   border:1px solid var(--line);border-radius:16px;overflow:hidden;
   background:var(--paper-2);
   transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s;
 }
 .pos:hover{transform:translateY(-4px);box-shadow:var(--shadow-soft)}
-.pos img{width:100%;aspect-ratio:1/1;object-fit:cover}
+.pos img{width:100%;height:100%;min-height:0;aspect-ratio:1/1;object-fit:contain;
+  background:color-mix(in srgb,var(--ink) 5%,var(--paper-2));padding:.35rem}
 .pos-name{padding:.6rem .7rem 0;font-family:var(--f-display);font-weight:700;font-size:1rem}
 .pos-meta{padding:0 .7rem .7rem;font-family:var(--f-mono);font-size:.62rem;color:var(--muted);letter-spacing:.04em}
 
@@ -991,15 +992,18 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
   }
 }
 @media (min-width:961px){
-  .proj{
+  .proj:not(.proj-wide){
     min-height:calc(100vh - var(--bar) - 20px);
     min-height:calc(100svh - var(--bar) - 20px);
   }
+  /* the wide cards hold a grid or a row of screens: they take the height their
+     content needs, so no card carries an empty band inside it */
+  .proj-wide{min-height:0}
 }
 .proj-shot{flex:1 1 auto;min-height:0}
 .proj-shot .frame{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
 .proj-shot .frame img{flex:1 1 auto;min-height:0;object-fit:cover;object-position:top center}
-.pos-grid{margin-top:auto}
+.pos-grid{align-content:center}
 .menu-strip{flex:1 1 auto;min-height:0;align-items:stretch;margin-top:auto}
 .menu-card{height:100%}
 .menu-card img{height:100%;aspect-ratio:auto}
