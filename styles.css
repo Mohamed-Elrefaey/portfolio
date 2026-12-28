@@ -392,7 +392,10 @@ section[id],div[id].sec{scroll-margin-top:calc(var(--bar) + 10px)}
   display:grid;grid-auto-flow:column;grid-auto-columns:minmax(230px,1fr);
   gap:clamp(.6rem,1.4vw,1rem);
   overflow-x:auto;padding-bottom:.6rem;
-  scroll-snap-type:x mandatory;
+  /* the strip stops on a card edge when it is close, and stays free to drag */
+  scroll-snap-type:x proximity;
+  scroll-padding-inline:0;
+  overscroll-behavior-x:contain;
   scrollbar-width:thin;
 }
 .menu-card{

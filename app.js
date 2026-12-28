@@ -314,8 +314,8 @@
       c.innerHTML = CUR_SVG;
       layer.appendChild(c);
       cursors.push(c);
-      starts.push(150 + i * 85);
-      durs.push(470 + (i % 3) * 45);
+      starts.push(60 + i * 40);
+      durs.push(300 + (i % 3) * 25);
     }
 
     /* each cursor flies in to the start of its stretch of the name */
@@ -343,7 +343,7 @@
         var col = i % 4, row = Math.floor(i / 4), dx = col * 17 + row * 9;
         var to = { x: rtl ? W - 44 - dx : 44 + dx, y: H - 58 - row * 17 - col * 3 };
         c.animate([{ transform: c.style.transform }, { transform: tf(to.x, to.y) }],
-          { duration: 420, easing: 'cubic-bezier(.4,0,.22,1)', fill: 'forwards' });
+          { duration: 300, easing: 'cubic-bezier(.4,0,.22,1)', fill: 'forwards' });
       });
     }
 
@@ -365,8 +365,10 @@
          frame on iOS cannot swallow the whole writing */
       if (t0 < 0) t0 = now;
       var done = true;
+      /* the writing never holds the page longer than this, whatever the frames do */
+      var hard = (now - t0) > 1000;
       for (var i = 0; i < N_CUR; i++) {
-        var t = (now - t0 - starts[i]) / durs[i];
+        var t = hard ? 1 : (now - t0 - starts[i]) / durs[i];
         if (t <= 0) { done = false; continue; }
         if (t > 1) t = 1;
         var e = t * t * (3 - 2 * t);
@@ -392,13 +394,13 @@
     setTimeout(function () {
       root.setAttribute('data-intro', 'done');
       if (introEl && introEl.parentNode) introEl.parentNode.removeChild(introEl);
-    }, 820);
+    }, 420);
   }
   if (reduce) {
     root.setAttribute('data-intro', 'none');
   } else {
     root.setAttribute('data-intro', 'play');
-    if (!writeSignature(openCurtain)) setTimeout(openCurtain, 850);
+    if (!writeSignature(openCurtain)) setTimeout(openCurtain, 700);
   }
 
   /* smooth scroll */
