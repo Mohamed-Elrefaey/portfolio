@@ -883,9 +883,10 @@
       return Promise.resolve();
     }
     var b = boxEdges(el);
-    if (b.y1 - b.y0 < 18 || b.x1 - b.x0 < 30) {
-      el.classList.remove('dt-hide');
-      return Promise.resolve();
+    /* nothing is skipped for being small: it still takes its turn, it just does
+       not get a box drawn round it */
+    if (b.y1 - b.y0 < 8 || b.x1 - b.x0 < 8) {
+      return revealSlot().then(function () { el.classList.remove('dt-hide'); });
     }
     drew++;
     cur._busy = true;
@@ -893,7 +894,8 @@
     return move(cur, { x: b.x0, y: b.y0 }, 250 + Math.random() * 150)
       .then(function () {
         var box = makeBox(b.x0, b.y0, b.x1, b.y1);
-        var dur = Math.round(Math.max(320, Math.min(620, (2 * ((b.x1 - b.x0) + (b.y1 - b.y0))) * 0.32)));
+        /* every element takes its own time: no two boxes are drawn at one speed */
+        var dur = Math.round(250 + Math.random() * 250);
         return traceBox(cur, el, box, dur).then(function () { return box; });
       })
       .then(function (box) {
@@ -901,11 +903,11 @@
         var cx = Math.round((c.x0 + c.x1) / 2), cy = Math.round((c.y0 + c.y1) / 2);
         return move(cur, { x: cx, y: cy }, 160)
           .then(function () { return click(cur, cx, cy); })
-          .then(function () {
+          .then(function () { return revealSlot().then(function () {
             el.classList.remove('dt-hide');
             setTimeout(function () { fadeBox(box); }, 460);
             return wait(30);
-          });
+          }); });
       });
   }
 
@@ -930,24 +932,68 @@
     }));
   }
 
-  var CONCURRENT = 8;   /* all eight cursors work together; each element takes its
-                           own time, so they still land one after another */
+  var CONCURRENT = 8;   /* all eight cursors stay at work; what is spread out is
+                           when each element appears, never how many are working */
+  var STAGGER = 250;    /* the eight set off one after another, in no fixed order */
+  var MIN_GAP = 240;    /* no two elements are revealed closer together than this,
+                           whatever the cursors are doing */
+  var batchStart = 0;
+  var gateAt = 0;
+
+  /* the one place that decides when an element becomes visible: every reveal
+     books a slot, so the page fills in step by step instead of in bursts */
+  function revealSlot() {
+    var now = Date.now();
+    var at = Math.max(now, gateAt);
+    gateAt = at + MIN_GAP;
+    return at > now ? wait(at - now) : Promise.resolve();
+  }
+
+  /* a job is taken from anywhere in the queue, not from the front, so the work
+     lands on elements spread over the page instead of row after row. An element
+     whose parent is still hidden is skipped: its box would be drawn round
+     nothing. */
+  function pickJob() {
+    var n = jobs.length;
+    if (!n) return null;
+    var start = Math.floor(Math.random() * n);
+    for (var k = 0; k < n; k++) {
+      var i = (start + k) % n;
+      var el = jobs[i].el;
+      if (!el.classList.contains('dt-hide')) return jobs.splice(i, 1)[0];
+      var p = el.parentElement;
+      if (!p || !p.closest('.dt-hide')) return jobs.splice(i, 1)[0];
+    }
+    return jobs.splice(start, 1)[0];
+  }
+
+  function takeCursor() {
+    return free.splice(Math.floor(Math.random() * free.length), 1)[0];
+  }
 
   function dispatch() {
     if (jobs.length) ensureLayer();
     if (!free.length && !busy) free = cursors.slice();
+    if (jobs.length && !batchStart) {
+      batchStart = Date.now();
+      cursors.forEach(function (c) { c._rank = Math.random(); });
+    }
     while (free.length && jobs.length && busy < CONCURRENT) {
       (function (cur, job) {
         busy++;
         clearTimeout(job.guard);   /* its own drawing decides when it appears */
-        drawOne(cur, job.el).then(function () {
+        var off = batchStart + (cur._rank || 0) * STAGGER * 7 - Date.now();
+        (off > 0 ? wait(off) : Promise.resolve()).then(function () {
+          return drawOne(cur, job.el);
+        }).then(function () {
           cur._busy = false; busy--; free.push(cur); dispatch();
         }, function () {
-          cur._busy = false; job.el.classList.remove('dt-hide'); busy--; free.push(cur); dispatch();
+          revealSlot().then(function () { job.el.classList.remove('dt-hide'); });
+          cur._busy = false; busy--; free.push(cur); dispatch();
         });
-      })(free.pop(), jobs.shift());
+      })(takeCursor(), pickJob());
     }
-    if (!busy && !jobs.length) { clearTimeout(parkTimer); parkTimer = setTimeout(park, 320); }
+    if (!busy && !jobs.length) { batchStart = 0; clearTimeout(parkTimer); parkTimer = setTimeout(park, 320); }
   }
 
   function enqueueEl(el) {
