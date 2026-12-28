@@ -634,7 +634,10 @@
             /* the containers too, at every level: the big card, the cards inside
                it, and the elements inside those */
             '.about-grid,.about-side,.rows,.cert-stack,.contact-links,' +
-            '.cert-meta,.avail-cta';
+            '.cert-meta,.avail-cta,' +
+            /* the contact form: its own frame, each row, each field, its label and
+               the control itself, and the button */
+            '.wa-form,.wa-row,.wa-field,.wa-lbl,.wa-err,.wa-actions,.btn,label,input,textarea,button';
   /* pictures and every kind of media stay exactly where they are: they are never
      hidden and never drawn, and neither is any block that holds one */
   var MEDIA = 'img,picture,video,iframe,canvas,object,embed';
