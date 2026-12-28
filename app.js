@@ -1022,7 +1022,6 @@
              just landed has already moved the element */
           var c0 = boxEdges(el);
           var box = makeBox(c0.x0, c0.y0, c0.x1, c0.y1);
-          box._el = el;
           /* every element takes its own time: no two boxes are drawn at one speed */
           var dur = Math.round(60 + Math.random() * 50);
           return traceBox(cur, el, box, dur, g).then(function () { return box; });
@@ -1032,15 +1031,15 @@
           if (g !== gen) { if (box.parentNode) box.parentNode.removeChild(box); return; }
           var c = boxEdges(el);
           var cx = Math.round((c.x0 + c.x1) / 2), cy = Math.round((c.y0 + c.y1) / 2);
-          /* the box goes and the element comes on in this same frame, by hand:
-             no promise, no slot, no fade. if anything left the class on, it is
-             taken off here before the frame ends */
-          if (box.parentNode) box.parentNode.removeChild(box);
-          el.classList.remove('dt-hide');
-          if (el.classList.contains('dt-hide')) el.classList.remove('dt-hide');
-          return Promise.resolve().then(function () {
-            return move(cur, { x: cx, y: cy }, 140);
-          }).then(function () { return click(cur, cx, cy); }).then(function () { return wait(16); });
+          /* the element comes on screen the instant the box closes: the cursor
+             is what shows it, so nothing fades in behind the stroke */
+          return revealNow(el)
+            .then(function () { return move(cur, { x: cx, y: cy }, 160); })
+            .then(function () { return click(cur, cx, cy); })
+            .then(function () {
+              setTimeout(function () { fadeBox(box); }, 460);
+              return wait(30);
+            });
         });
   }
 
@@ -1435,30 +1434,6 @@
     setTimeout(function () { waitIntro(t0); }, 60);
   })(Date.now());
   setTimeout(startHero, 4000);
-
-  /* safety net: an element that sits in view for a third of a second without
-     its box coming is shown anyway, and nothing anywhere stays hidden for more
-     than five seconds. a black screen is worse than a missing box */
-  function dropBoxFor(el) {
-    if (!svg) return;
-    var bs = svg.querySelectorAll('.draw-box');
-    for (var i = 0; i < bs.length; i++) if (bs[i]._el === el && bs[i].parentNode) bs[i].parentNode.removeChild(bs[i]);
-  }
-  var bornAt = Date.now();
-  setInterval(function () {
-    var now = Date.now();
-    for (var i = 0; i < all.length; i++) {
-      var el = all[i];
-      if (!el.classList.contains('dt-hide')) { el._inViewAt = 0; continue; }
-      if (now - bornAt > 5000) { dropBoxFor(el); el.classList.remove('dt-hide'); continue; }
-      if (inView(el)) {
-        if (!el._inViewAt) el._inViewAt = now;
-        else if (now - el._inViewAt > 300) { dropBoxFor(el); el.classList.remove('dt-hide'); }
-      } else {
-        el._inViewAt = 0;
-      }
-    }
-  }, 120);
 
   /* nothing may stay hidden if something goes wrong */
   setTimeout(function () { all.forEach(function (el) { el.classList.remove('dt-hide'); }); }, 40000);
