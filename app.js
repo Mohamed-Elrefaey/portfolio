@@ -672,11 +672,11 @@
 
   var NS = 'http://www.w3.org/2000/svg';
   var NCUR = 6;              /* cursors on screen at once */
-  var MAXOPEN = 4;           /* boxes open at the same moment */
-  var MINSTART = 220;        /* ms between the start of one box and the next */
-  var TRACE = 360;           /* ms to draw one box */
-  var HOLD = 260;            /* ms the finished box stays */
-  var FADE = 300;            /* ms the box takes to go */
+  var MAXOPEN = 6;           /* boxes open at the same moment */
+  var MINSTART = 40;        /* ms between the start of one box and the next */
+  var TRACE = 200;           /* ms to draw one box */
+  var HOLD = 70;            /* ms the finished box stays */
+  var FADE = 130;            /* ms the box takes to go */
 
   var SEL = 'p,h1,h2,h3,h4,li,.sec-num,.sec-head,.sec-sub,.big-line,.contact-big,.row,.skill-col,.tl,' +
             '.avail-card,.cert-card,.contact-link,.proj-title,.proj-desc,.proj-top,.proj-links,.tags li,' +
@@ -869,7 +869,7 @@
     var rs = (node === el ? el.getClientRects() : node.getClientRects());
     for (var j = 0; j < rs.length; j++) {
       var r = rs[j];
-      if (r.width > 1 && r.height > 1 && r.bottom > v.top && r.top < v.top + v.h) return true;
+      if (r.width > 1 && r.height > 1) return true;
     }
     return false;
   }
@@ -948,7 +948,7 @@
     for (var i = queue.length - 1; i >= 0; i--) {
       var q0 = queue[i];
       if (!q0.isConnected) { q0._queued = false; queue.splice(i, 1); continue; }
-      if (!inViewNow(q0)) { q0._queued = false; q0._drawn = true; revealEl(q0); queue.splice(i, 1); }
+
     }
     if (!queue.length) return;
     /* the block nearest the cursor that is about to draw, and never one in a
@@ -1009,7 +1009,7 @@
     var t0 = 0;
     function step(ts) {
       if (!t0) t0 = ts;
-      var fly = Math.min(1, (ts - t0) / 320);
+      var fly = Math.min(1, (ts - t0) / 150);
       if (fly < 1) {
         /* glide in, then hand over to the frame */
         c.x += (b.x0 - c.x) * 0.22;
@@ -1082,7 +1082,7 @@
       if (!el.classList.contains('dt-hide')) continue;
       if (!inViewNow(el)) { el._seenAt = 0; continue; }
       if (!el._seenAt) { el._seenAt = now; continue; }
-      if (now - el._seenAt > 1500) revealEl(el);
+      if (now - el._seenAt > 4000) revealEl(el);
     }
   }, 400);
   setTimeout(function () { for (var i = 0; i < cands.length; i++) revealEl(cands[i]); }, 12000);
