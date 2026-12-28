@@ -828,10 +828,46 @@
   }
 
   /* ---- one box round one block ---- */
+  /* the box follows the words themselves: the union of the laid-out text lines
+     inside the block, plus the same 6px on every side. A wrapper's own box is
+     never used, so the frame cannot sit wider or tighter than the writing. */
+  function textRect(el) {
+    var l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+    function take(node) {
+      var rs = node.getClientRects();
+      for (var i = 0; i < rs.length; i++) {
+        var q = rs[i];
+        if (q.width < 1 || q.height < 1) continue;
+        if (q.left < l) l = q.left;
+        if (q.top < t) t = q.top;
+        if (q.right > r) r = q.right;
+        if (q.bottom > b) b = q.bottom;
+      }
+    }
+    var own = false;
+    for (var d = el.firstChild; d; d = d.nextSibling) {
+      if (d.nodeType === 3 && d.nodeValue && d.nodeValue.replace(/\s+/g, '')) { own = true; break; }
+    }
+    if (own) take(el);
+    var walk = el.querySelectorAll('*');
+    for (var i = 0; i < walk.length; i++) {
+      var n = walk[i];
+      if (n.closest('.draw-layer')) continue;
+      var has = false;
+      for (var q = n.firstChild; q; q = q.nextSibling) {
+        if (q.nodeType === 3 && q.nodeValue && q.nodeValue.replace(/\s+/g, '')) { has = true; break; }
+      }
+      if (has) take(n);
+    }
+    if (!isFinite(l)) return null;
+    return { left: l, top: t, right: r, bottom: b };
+  }
+
   function edges(el) {
-    var r = el.getBoundingClientRect(), pad = 6;
-    var x0 = r.left + sx() - pad, y0 = r.top + sy() - pad;
-    var x1 = r.left + sx() + r.width + pad, y1 = r.top + sy() + r.height + pad;
+    var tr = textRect(el) || el.getBoundingClientRect();
+    var pad = 6;
+    var x0 = tr.left + sx() - pad, y0 = tr.top + sy() - pad;
+    var x1 = tr.right + sx() + pad, y1 = tr.bottom + sy() + pad;
     x0 = Math.max(2, x0); y0 = Math.max(2, y0);
     x1 = Math.min(vw() - 2, x1); y1 = Math.min(pageH() - 2, y1);
     return { x0: x0, y0: y0, x1: x1, y1: y1 };
@@ -852,6 +888,59 @@
     }
     return { d: d, x: x, y: y };
   }
+  function curveControl(a, b) {
+    var dx = b.x - a.x, dy = b.y - a.y;
+    var len = Math.sqrt(dx * dx + dy * dy) || 1;
+    var nx = -dy / len, ny = dx / len;
+    var bend = Math.min(120, len * 0.22);
+    var leaves = null;
+    var best = null, bestHits = Infinity;
+    for (var k = 0; k < 4; k++) {
+      var sign = k === 0 ? 1 : (k === 1 ? -1 : (k === 2 ? 1.8 : -1.8));
+      var cx = (a.x + b.x) / 2 + nx * bend * sign;
+      var cy = (a.y + b.y) / 2 + ny * bend * sign;
+      var hits = 0;
+      if (!leaves) leaves = onScreenTextRects();
+      for (var t = 0.15; t < 1; t += 0.1) {
+        var u = 1 - t;
+        var px = u * u * a.x + 2 * u * t * cx + t * t * b.x;
+        var py = u * u * a.y + 2 * u * t * cy + t * t * b.y;
+        for (var i = 0; i < leaves.length; i++) {
+          var r = leaves[i];
+          if (px > r.left - 2 && px < r.right + 2 && py > r.top - 2 && py < r.bottom + 2) { hits++; break; }
+        }
+      }
+      if (hits < bestHits) { bestHits = hits; best = { x: cx, y: cy }; }
+      if (hits === 0) break;
+    }
+    return best;
+  }
+
+  var leafCache = null, leafAt = 0;
+  function onScreenTextRects() {
+    var now = performance.now();
+    if (leafCache && now - leafAt < 300) return leafCache;
+    leafAt = now;
+    var out = [];
+    var els = document.querySelectorAll('p,h1,h2,h3,h4,li,span,a,strong,em,small,code,time,label,button,b,i,td,th');
+    for (var i = 0; i < els.length; i++) {
+      var e = els[i];
+      if (e.closest('.draw-layer')) continue;
+      var has = false;
+      for (var q = e.firstChild; q; q = q.nextSibling) {
+        if (q.nodeType === 3 && q.nodeValue && q.nodeValue.replace(/\s+/g, '')) { has = true; break; }
+      }
+      if (!has) continue;
+      var rs = e.getClientRects();
+      for (var j = 0; j < rs.length; j++) {
+        var r = rs[j];
+        if (r.width > 2 && r.height > 2 && r.bottom > 0 && r.top < vh()) out.push(r);
+      }
+    }
+    leafCache = out;
+    return out;
+  }
+
   function freeCursor() {
     var pool = curs.filter(function (c) { return !c.busy; });
     if (!pool.length) return null;
@@ -968,6 +1057,9 @@
       /* the left edge is where a stack of arrows shows up first: one frame there
          at a time, two anywhere else */
       if (clash >= (b2.x0 < 96 ? 1 : 2)) continue;
+      var sameLine = false;
+      for (var y2 = 0; y2 < openY.length; y2++) if (Math.abs(openY[y2] - b2.y0) < 44) { sameLine = true; break; }
+      if (sameLine) continue;
       var r2 = el2.getBoundingClientRect();
       var d = Math.abs(r2.left - c.x) + Math.abs(r2.top + sy() - c.y);
       if (d < bestD) { bestD = d; best = k; }
@@ -1004,21 +1096,26 @@
     c.path = document.createElementNS(NS, 'path');
     c.path.setAttribute('class', 'draw-box');
     svg.appendChild(c.path);
-    /* the arrow goes to the top-left corner first, then drags the frame round */
-    c.tx = b.x0; c.ty = b.y0;
+    /* the arrow goes to the top-left corner first, on a light curve that keeps
+       clear of any words in its way, slowing down as it arrives */
+    var from = { x: c.x, y: c.y };
+    var ctrl = curveControl(from, { x: b.x0, y: b.y0 });
+    var flyDur = Math.min(320, Math.max(140, 90 + Math.hypot(b.x0 - from.x, b.y0 - from.y) * 0.45));
     var t0 = 0;
     function step(ts) {
       if (!t0) t0 = ts;
-      var fly = Math.min(1, (ts - t0) / 150);
+      var fly = Math.min(1, (ts - t0) / flyDur);
       if (fly < 1) {
-        /* glide in, then hand over to the frame */
-        c.x += (b.x0 - c.x) * 0.22;
-        c.y += (b.y0 - c.y) * 0.22;
+        var u = 1 - fly, e2 = 1 - Math.pow(1 - fly, 2.1);   /* fast out, slow in */
+        var ux = u * u * from.x + 2 * u * fly * ctrl.x + fly * fly * b.x0;
+        var uy = u * u * from.y + 2 * u * fly * ctrl.y + fly * fly * b.y0;
+        c.x = ux; c.y = uy;
         c.el.style.transform = 'translate3d(' + c.x.toFixed(1) + 'px,' + c.y.toFixed(1) + 'px,0)';
         point(c);
         window.requestAnimationFrame(step);
         return;
       }
+      c.x = b.x0; c.y = b.y0;
       if (!step.start) step.start = ts;
       var p = Math.min(1, (ts - step.start) / TRACE);
       /* the block comes on while the frame is still being drawn round it: the
