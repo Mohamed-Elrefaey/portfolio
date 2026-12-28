@@ -244,17 +244,148 @@
   if (window.MutationObserver) new MutationObserver(fitName).observe(root, { attributes: true, attributeFilter: ['lang', 'dir'] });
   setTimeout(fitName, 50); setTimeout(fitName, 350); setTimeout(fitName, 1200);
 
+  /* ---------- the eight cursors write the signature on the curtain ---------- */
+  var PEN_X0 = -0.2095, PEN_X1 = 6.5946;
+  var PEN_Y = [0.062, -0.008, -0.106, -0.222, -0.201, -0.263, -0.363, -0.343, -0.254, -0.317, -0.353, -0.123, -0.168, -0.18, -0.296, -0.245, -0.165, -0.152, -0.21, -0.121, -0.167, -0.154, -0.142, -0.147, -0.193, -0.106, -0.163, -0.209, -0.08, -0.168, -0.147, -0.186, -0.32, -0.442, -0.621, -0.145, -0.259, -0.297, -0.33, -0.347, -0.288, -0.302, -0.354, -0.369, -0.298, -0.166, -0.202, -0.109, 0.062, -0.013, 0.014, -0.163, -0.188, -0.295, -0.286, -0.216, -0.105, 0.015, 0.0, 0.043, -0.081, -0.15, -0.244, 0.017];
+  var CUR_SVG = '<svg viewBox="0 0 20 26" aria-hidden="true"><path d="M2.3 1.7 L2.3 21.1 L7.4 16.3 L10.6 23.5 L13.8 22.1 L10.7 15.1 L17.5 14.7 Z"/></svg>';
+  var N_CUR = 8;
+
+  function penY(u) {
+    var t = (u - PEN_X0) / (PEN_X1 - PEN_X0);
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    var p = t * (PEN_Y.length - 1), i = Math.floor(p);
+    var a = PEN_Y[i], b = PEN_Y[Math.min(PEN_Y.length - 1, i + 1)];
+    return a + (b - a) * (p - i);
+  }
+
+  function tf(x, y) { return 'translate3d(' + x + 'px,' + y + 'px,0)'; }
+
+  /* the cursors come in on a curved path, the way the ones that drew the page did */
+  function curveFrames(from, to) {
+    var dx = to.x - from.x, dy = to.y - from.y;
+    var len = Math.sqrt(dx * dx + dy * dy) || 1;
+    var bend = Math.min(150, len * 0.24) * (from.y < to.y ? -1 : 1);
+    var cx = (from.x + to.x) / 2 + (-dy / len) * bend;
+    var cy = (from.y + to.y) / 2 + (dx / len) * bend;
+    var fr = [], i, t, u;
+    for (i = 0; i <= 16; i++) {
+      t = i / 16; u = 1 - t;
+      fr.push({ transform: tf(
+        (u * u * from.x + 2 * u * t * cx + t * t * to.x).toFixed(1),
+        (u * u * from.y + 2 * u * t * cy + t * t * to.y).toFixed(1)
+      ) });
+    }
+    return fr;
+  }
+
+  function writeSignature(onDone) {
+    var el = document.querySelector('.intro');
+    if (!el || !el.querySelector) return false;
+    var svg = el.querySelector('.intro__sign');
+    var layer = el.querySelector('.intro__cursors');
+    var rects = [].slice.call(el.querySelectorAll('.intro__ink'));
+    if (!svg || !layer || rects.length !== N_CUR || !layer.animate || !svg.viewBox) return false;
+
+    var vb = svg.viewBox.baseVal, box = svg.getBoundingClientRect();
+    if (!box.width || !vb.width) return false;
+    var s = Math.min(box.width / vb.width, box.height / vb.height);
+    var ox = box.left + (box.width - vb.width * s) / 2 - vb.x * s;
+    var oy = box.top + (box.height - vb.height * s) / 2 - vb.y * s;
+    function X(u) { return ox + u * s; }
+    function Y(v) { return oy + v * s; }
+
+    var W = window.innerWidth, H = window.innerHeight;
+    var span = (PEN_X1 - PEN_X0) / N_CUR;
+    var cursors = [], starts = [], durs = [], i, t0 = performance.now();
+
+    for (i = 0; i < N_CUR; i++) {
+      var c = document.createElement('div');
+      c.className = 'intro__cur';
+      c.innerHTML = CUR_SVG;
+      layer.appendChild(c);
+      cursors.push(c);
+      starts.push(150 + i * 85);
+      durs.push(470 + (i % 3) * 45);
+    }
+
+    /* each cursor flies in to the start of its stretch of the name */
+    cursors.forEach(function (c, i) {
+      var u0 = PEN_X0 + i * span;
+      var to = { x: X(u0) - 2, y: Y(penY(u0)) - 2 };
+      var a0 = (i / N_CUR) * Math.PI * 2 + 0.4;
+      var r = Math.min(W, H) * (0.3 + (i % 4) * 0.05);
+      var from = {
+        x: Math.max(16, Math.min(W - 30, W / 2 + Math.cos(a0) * r * 1.15)),
+        y: Math.max(56, Math.min(H - 52, H / 2 + Math.sin(a0) * r))
+      };
+      c.style.transform = tf(from.x, from.y);
+      c.classList.add('on');
+      var a = c.animate(curveFrames(from, to), {
+        duration: 320 + (i % 4) * 40, delay: i * 26,
+        easing: 'cubic-bezier(.4,0,.22,1)', fill: 'backwards'
+      });
+      if (a.finished) a.finished.then(function () { try { a.cancel(); } catch (e) {} });
+    });
+
+    function park() {
+      var rtl = root.getAttribute('dir') === 'rtl';
+      cursors.forEach(function (c, i) {
+        var col = i % 4, row = Math.floor(i / 4), dx = col * 17 + row * 9;
+        var to = { x: rtl ? W - 44 - dx : 44 + dx, y: H - 58 - row * 17 - col * 3 };
+        c.animate([{ transform: c.style.transform }, { transform: tf(to.x, to.y) }],
+          { duration: 420, easing: 'cubic-bezier(.4,0,.22,1)', fill: 'forwards' });
+      });
+    }
+
+    var clicked = [];
+    function ripple(cur, x, y) {
+      var rp = document.createElement('div');
+      rp.className = 'intro__ripple';
+      rp.style.left = x + 'px';
+      rp.style.top = y + 'px';
+      layer.appendChild(rp);
+      if (!rp.animate) return;
+      var a = rp.animate([{ transform: 'scale(.25)', opacity: .9 }, { transform: 'scale(1.6)', opacity: 0 }],
+        { duration: 300, easing: 'cubic-bezier(.2,.7,.3,1)' });
+      if (a.finished) a.finished.then(function () { if (rp.parentNode) rp.parentNode.removeChild(rp); });
+    }
+
+    function frame(now) {
+      var done = true;
+      for (var i = 0; i < N_CUR; i++) {
+        var t = (now - t0 - starts[i]) / durs[i];
+        if (t <= 0) { done = false; continue; }
+        if (t > 1) t = 1;
+        var e = t * t * (3 - 2 * t);
+        var u = PEN_X0 + i * span + span * e;
+        rects[i].setAttribute('width', (span * e).toFixed(4));
+        cursors[i].style.transform = tf(X(u) - 2, Y(penY(u)) - 2);
+        if (t < 1) { done = false; }
+        else if (!clicked[i]) { clicked[i] = 1; ripple(cursors[i], X(u) - 2, Y(penY(u)) - 2); }
+      }
+      if (done) { park(); onDone(); }
+      else requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+    return true;
+  }
+
   /* intro curtain */
+  var introEl = document.querySelector('.intro');
+  function openCurtain() {
+    root.setAttribute('data-intro', 'open');
+    var m = introEl && introEl.querySelector('.intro__mark');
+    if (m) m.classList.add('intro__mark--out');
+    setTimeout(function () {
+      root.setAttribute('data-intro', 'done');
+      if (introEl && introEl.parentNode) introEl.parentNode.removeChild(introEl);
+    }, 820);
+  }
   if (reduce) {
     root.setAttribute('data-intro', 'none');
   } else {
     root.setAttribute('data-intro', 'play');
-    setTimeout(function () { root.setAttribute('data-intro', 'open'); }, 850);
-    setTimeout(function () {
-      root.setAttribute('data-intro', 'done');
-      var el = document.querySelector('.intro');
-      if (el && el.parentNode) el.parentNode.removeChild(el);
-    }, 1600);
+    if (!writeSignature(openCurtain)) setTimeout(openCurtain, 850);
   }
 
   /* smooth scroll */

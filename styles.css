@@ -721,7 +721,7 @@ ul,ol{list-style:none}
 .intro__half{position:absolute;inset:0;background:var(--paper);will-change:transform;transition:transform .95s cubic-bezier(.7,0,.2,1)}
 .intro__half:first-child{clip-path:polygon(0 0,calc(50% - 25vh) 0,calc(50% + 25vh + 1px) 100%,0 100%)}
 .intro__half:nth-child(2){clip-path:polygon(calc(50% - 25vh - 1px) 0,100% 0,100% 100%,calc(50% + 25vh) 100%)}
-.intro__mark{position:absolute;top:50%;left:50%;width:min(300px,56vw);height:auto;translate:-50% -50%;color:var(--ink);overflow:visible;animation:intro-fade .4s 1.25s forwards}
+.intro__mark{position:absolute;top:50%;left:50%;width:min(300px,56vw);height:auto;translate:-50% -50%;color:var(--ink);overflow:visible;transition:opacity .3s ease}
 .intro__line{fill:none;stroke:currentColor;stroke-width:2.6px;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:pen 1.05s var(--inout) forwards}
 .intro__line:nth-child(2){animation-delay:.14s}
 .intro__line:nth-child(3){animation-delay:.28s}
@@ -843,7 +843,6 @@ html[data-intro="open"] .hero-in{animation:rise-soft .6s var(--out) .22s backwar
 html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
 /* shorter, calmer curtain */
 .intro__half{transition:transform .7s cubic-bezier(.7,0,.2,1)}
-.intro__mark{animation:intro-fade .35s .8s forwards}
 .intro__line{animation-duration:.6s}
 .intro__line:nth-child(2){animation-delay:.06s}
 .intro__line:nth-child(3){animation-delay:.12s}
@@ -1073,17 +1072,29 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
 
 /* ================= v8: the real handwritten signature lives in the splash only ================= */
 .intro__mark{width:min(640px,52vw)}
-.intro__signwrap{display:block;clip-path:inset(0 0 0 100%);animation:intro-sign .58s cubic-bezier(.45,0,.2,1) .04s forwards}
+.intro__mark--out{opacity:0}
+.intro__signwrap{display:block}
 .intro__sign{display:block;width:100%;height:auto;color:var(--ink)}
+/* eight cursors write the name: each one inks its own stretch */
+.intro__cursors{position:absolute;inset:0;pointer-events:none}
+.intro__cur{position:absolute;top:0;left:0;width:19px;height:25px;opacity:0;
+  will-change:transform,opacity;transform:translate3d(-120px,-120px,0)}
+.intro__cur.on{opacity:1;transition:opacity .16s ease}
+.intro__cur svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.42))}
+.intro__cur svg path{fill:#fff;stroke:#12140f;stroke-width:1.5;stroke-linejoin:round}
+[data-theme="dark"] .intro__cur svg path{fill:#f6f3ea;stroke:#0c0e0a}
+.intro__ripple{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;
+  border:1.5px solid #2b6cf6;pointer-events:none}
+@media (max-width:600px){
+  .intro__cur{width:15px;height:20px}
+}
 .intro__name{display:block;margin-top:.9rem;text-align:center;font-family:var(--f-display);font-weight:500;
   font-size:clamp(1.05rem,1.9vw,1.3rem);line-height:1.5;color:var(--ink);opacity:0;animation:intro-name .3s ease-out .34s forwards}
 html[lang="en"] .intro__name{font-family:var(--f-mono);font-weight:400;font-size:clamp(.72rem,1.15vw,.82rem);
   letter-spacing:.22em;text-transform:uppercase}
-@keyframes intro-sign{to{clip-path:inset(0 0 0 0)}}
 @keyframes intro-name{to{opacity:.9}}
 @media (max-width:960px){
   .intro__mark{width:min(320px,80vw)}
-  .intro__signwrap{animation-duration:.46s}
   .intro__name{animation-delay:.24s;margin-top:.7rem;font-size:1.05rem}
   html[lang="en"] .intro__name{font-size:.72rem}
 }
