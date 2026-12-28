@@ -1083,7 +1083,8 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
 .wa-form[hidden],.wa-confirm[hidden]{display:none!important}
 
 /* ---------- cursors draw the page (hero + on scroll) ---------- */
-.dt{transition:opacity .5s ease,transform .5s cubic-bezier(.2,.8,.2,1)}
+/* an element is shown by the cursor finishing its box, not by a fade of its own */
+.dt{transition:none}
 .dt.dt-hide{opacity:0!important;visibility:hidden}
 .dt.dt-hide *{visibility:inherit}
 .draw-layer{position:absolute;top:0;left:0;width:100%;height:100%;z-index:80;pointer-events:none}

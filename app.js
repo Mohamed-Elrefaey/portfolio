@@ -1031,12 +1031,15 @@
           if (g !== gen) { if (box.parentNode) box.parentNode.removeChild(box); return; }
           var c = boxEdges(el);
           var cx = Math.round((c.x0 + c.x1) / 2), cy = Math.round((c.y0 + c.y1) / 2);
-          return move(cur, { x: cx, y: cy }, 160)
+          /* the element comes on screen the instant the box closes: the cursor
+             is what shows it, so nothing fades in behind the stroke */
+          return revealNow(el)
+            .then(function () { return move(cur, { x: cx, y: cy }, 160); })
             .then(function () { return click(cur, cx, cy); })
-            .then(function () { return revealNow(el).then(function () {
+            .then(function () {
               setTimeout(function () { fadeBox(box); }, 460);
               return wait(30);
-            }); });
+            });
         });
   }
 
@@ -1076,22 +1079,45 @@
     return !(el.closest && el.closest('a,button,p,h1,h2,h3,h4,h5,label,input,textarea,li'));
   }
 
-  /* is there any word, link or button under this spot? */
+  /* every word, link and picture on screen, as boxes. read from the layout, so
+     an element that is still hidden is counted too: the cursors must not wait
+     where a word is about to appear */
+  var textBoxes = null, textBoxesAt = 0, textBoxesY = -1;
+  function textLeaves() {
+    var y = scrollTop();
+    if (textBoxes && Date.now() - textBoxesAt < 400 && Math.abs(y - textBoxesY) < 2) return textBoxes;
+    var v = viewBox(), out = [];
+    var els = document.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,a,button,label,input,textarea,strong,em,small,code,time,span,b,i,img,svg,figcaption,blockquote,td,th');
+    for (var k = 0; k < els.length; k++) {
+      var e = els[k];
+      if (e.closest && e.closest('.draw-layer')) continue;
+      if (getComputedStyle(e).display === 'none') continue;
+      var hasText = false;
+      for (var n = e.firstChild; n; n = n.nextSibling) {
+        if (n.nodeType === 3 && n.nodeValue && n.nodeValue.replace(/\s+/g, '')) { hasText = true; break; }
+      }
+      if (!hasText && !(e.tagName === 'IMG' || e.tagName === 'INPUT' || e.tagName === 'TEXTAREA')) continue;
+      var rs = e.getClientRects();
+      for (var j = 0; j < rs.length; j++) {
+        var r = rs[j];
+        if (r.width < 1 || r.height < 1) continue;
+        if (r.bottom < v.top || r.top > v.top + v.h) continue;
+        out.push(r);
+      }
+    }
+    textBoxes = out; textBoxesAt = Date.now(); textBoxesY = y;
+    return out;
+  }
+
+  /* is the whole eight-cursor column free of words? */
   function clearAround(p) {
-    var W = window.innerWidth, H = window.innerHeight;
-    /* the whole cluster: a narrow column down the left edge */
-    var xs = [p.x - 6, p.x + 18];
-    var ys = [p.y - 12, p.y + 40, p.y + 92, p.y + 144, p.y + 196];
-    for (var a = 0; a < xs.length; a++) {
-      for (var b = 0; b < ys.length; b++) {
-        var x = Math.min(W - 1, Math.max(0, xs[a])), y = Math.min(H - 1, Math.max(0, ys[b]));
-        var el = document.elementFromPoint(x, y);
-        if (!el || el === document.body || el === document.documentElement) continue;
-        if (el.closest && el.closest('.draw-layer')) continue;
-        if (TEXTY.test(el.tagName)) return false;
-        if (el.closest && el.closest('a,button,p,h1,h2,h3,h4,h5,label,input,textarea,li')) return false;
-        /* the bar at the top is never a place to rest: it is all words */
-        if (el.closest && el.closest('header,.topbar,.wa-fab')) return false;
+    var rs = textLeaves(), W = window.innerWidth;
+    for (var i = 0; i < 8; i++) {
+      var x = p.x + (i % 2) * 15, y = p.y + i * 26;
+      if (x + 21 > W) return false;
+      for (var k = 0; k < rs.length; k++) {
+        var r = rs[k];
+        if (x - 2 < r.right - 1 && x + 21 > r.left + 1 && y - 2 < r.bottom - 1 && y + 27 > r.top + 1) return false;
       }
     }
     return true;
