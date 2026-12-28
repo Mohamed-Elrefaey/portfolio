@@ -296,7 +296,7 @@
 
     var W = window.innerWidth, H = window.innerHeight;
     var span = (PEN_X1 - PEN_X0) / N_CUR;
-    var cursors = [], starts = [], durs = [], i, t0 = performance.now();
+    var cursors = [], starts = [], durs = [], i, t0 = -1;
 
     for (i = 0; i < N_CUR; i++) {
       var c = document.createElement('div');
@@ -351,6 +351,9 @@
     }
 
     function frame(now) {
+      /* the clock starts on the first frame that really runs, so a slow first
+         frame on iOS cannot swallow the whole writing */
+      if (t0 < 0) t0 = now;
       var done = true;
       for (var i = 0; i < N_CUR; i++) {
         var t = (now - t0 - starts[i]) / durs[i];
@@ -618,7 +621,7 @@
    the element appears. Restored from the version before the painted-page pass. */
 (function () {
   var root = document.documentElement;
-  if (root.getAttribute('data-draw') !== 'on') return;
+  if (root.getAttribute('data-draw') === 'off') return;   /* missing attribute still draws */
 
   var NS = 'http://www.w3.org/2000/svg';
   var POOL = 8;          /* max cursors on screen */
@@ -635,8 +638,8 @@
   function tf(x, y, extra) { return 'translate3d(' + x + 'px,' + y + 'px,0)' + (extra || ''); }
   function sy() { return window.scrollY || window.pageYOffset || 0; }
   function drect(el) {
-    var r = el.getBoundingClientRect();
-    return { x: r.left, y: r.top, w: r.width, h: r.height };
+    var r = el.getBoundingClientRect(), v = vp();
+    return { x: r.left - v.x, y: r.top - v.y, w: r.width, h: r.height };
   }
   function sizeOK(el) { var r = el.getBoundingClientRect(); return r.width > 12 && r.height > 10; }
 
@@ -673,17 +676,40 @@
   }
   if (!document.body || !document.body.animate) { revealAll(); return; }
 
+  /* the drawing layer is pinned to what the reader actually sees: on iOS the
+     visual viewport moves and shrinks as the address bar comes and goes, so the
+     layer and its coordinates are re-synced instead of frozen at load time */
+  function vp() {
+    var vv = window.visualViewport;
+    if (vv && vv.width && vv.height) {
+      return { x: vv.offsetLeft || 0, y: vv.offsetTop || 0, w: vv.width, h: vv.height };
+    }
+    return { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
+  }
+
+  function syncLayer() {
+    if (!layer || !svg) return;
+    var v = vp();
+    layer.style.top = v.y + 'px';
+    layer.style.left = v.x + 'px';
+    layer.style.width = v.w + 'px';
+    layer.style.height = v.h + 'px';
+    svg.setAttribute('width', Math.round(v.w));
+    svg.setAttribute('height', Math.round(v.h));
+    svg.style.top = '0';
+    svg.style.left = '0';
+  }
+
   function ensureLayer() {
-    if (layer) return;
+    if (layer) { syncLayer(); return; }
     layer = document.createElement('div');
     layer.className = 'draw-layer';
     layer.setAttribute('aria-hidden', 'true');
     svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('class', 'draw-svg');
-    svg.setAttribute('width', window.innerWidth);
-    svg.setAttribute('height', window.innerHeight);
     layer.appendChild(svg);
     document.body.appendChild(layer);
+    syncLayer();
     for (var i = 0; i < POOL; i++) {
       var c = document.createElement('div');
       c.className = 'draw-cur';
@@ -897,6 +923,19 @@
   });
   window.addEventListener('scroll', sweepPassed, { passive: true });
   setTimeout(sweepPassed, 800);
+
+  var syncQueued = 0;
+  function queueSync() {
+    if (syncQueued) return;
+    syncQueued = window.requestAnimationFrame(function () { syncQueued = 0; syncLayer(); });
+  }
+  window.addEventListener('resize', queueSync);
+  window.addEventListener('orientationchange', queueSync);
+  window.addEventListener('scroll', queueSync, { passive: true });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', queueSync);
+    window.visualViewport.addEventListener('scroll', queueSync);
+  }
 
   /* the hero is drawn once the curtain is gone, so the same eight cursors that
      wrote the name carry straight on into the page */
