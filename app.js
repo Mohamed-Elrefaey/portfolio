@@ -417,7 +417,26 @@
         var t = document.querySelector(id);
         if (!t) return;
         e.preventDefault();
-        lenis.scrollTo(t, { offset: -70 });
+        /* stop at the heading, not at the section's top padding, so the title
+           sits right under the fixed bar instead of halfway down the screen */
+        var head = t.querySelector('.sec-head') || t;
+        var bar = document.querySelector('.topbar');
+        var off = -((bar ? bar.getBoundingClientRect().height : 74) + 14);
+        lenis.scrollTo(head, { offset: off });
+      });
+    });
+  } else {
+    Array.prototype.forEach.call(document.querySelectorAll('a[href^="#"]'), function (a) {
+      a.addEventListener('click', function (e) {
+        var id = a.getAttribute('href');
+        if (!id || id.length < 2) return;
+        var t = document.querySelector(id);
+        if (!t) return;
+        e.preventDefault();
+        var head = t.querySelector('.sec-head') || t;
+        var bar = document.querySelector('.topbar');
+        var off = (bar ? bar.getBoundingClientRect().height : 74) + 14;
+        window.scrollTo({ top: head.getBoundingClientRect().top + window.pageYOffset - off, behavior: 'smooth' });
       });
     });
   }
@@ -1042,6 +1061,7 @@
     if (!el || el === document.body || el === document.documentElement) return true;
     if (el.closest && el.closest('.draw-layer')) return true;
     if (TEXTY.test(el.tagName)) return false;
+    if (el.closest && el.closest('header,.topbar,.wa-fab')) return false;
     return !(el.closest && el.closest('a,button,p,h1,h2,h3,h4,h5,label,input,textarea,li'));
   }
 
@@ -1050,7 +1070,7 @@
     var W = window.innerWidth, H = window.innerHeight;
     /* the whole cluster: a narrow column down the left edge */
     var xs = [p.x - 6, p.x + 18];
-    var ys = [p.y - 10, p.y + 30, p.y + 70, p.y + 110, p.y + 140];
+    var ys = [p.y - 12, p.y + 40, p.y + 92, p.y + 144, p.y + 196];
     for (var a = 0; a < xs.length; a++) {
       for (var b = 0; b < ys.length; b++) {
         var x = Math.min(W - 1, Math.max(0, xs[a])), y = Math.min(H - 1, Math.max(0, ys[b]));
@@ -1059,6 +1079,8 @@
         if (el.closest && el.closest('.draw-layer')) continue;
         if (TEXTY.test(el.tagName)) return false;
         if (el.closest && el.closest('a,button,p,h1,h2,h3,h4,h5,label,input,textarea,li')) return false;
+        /* the bar at the top is never a place to rest: it is all words */
+        if (el.closest && el.closest('header,.topbar,.wa-fab')) return false;
       }
     }
     return true;
@@ -1067,7 +1089,7 @@
   /* the edges of the screen, in the order they are worth trying */
   function freeAnchor() {
     var v = viewBox();
-    var bottom = v.top + v.h - 150, top = v.top + 100;
+    var bottom = v.top + v.h - 230, top = v.top + 90;
     /* the cursors wait down the LEFT edge: walk that column every few pixels
        and take the first stretch with no words in it */
     var spots = [{ x: 66, y: bottom }, { x: 66, y: top }];
@@ -1097,7 +1119,7 @@
        on top of each other */
     return {
       x: Math.round(a.x + (i % 2) * 15 + scrollLeft()),
-      y: Math.round(a.y + i * 16 + scrollTop())
+      y: Math.round(a.y + i * 26 + scrollTop())
     };
   }
 
@@ -1237,6 +1259,7 @@
   var lastY = scrollTop();
   var scrollQueued = 0;
   var hist = [];
+  var projCards = [].slice.call(document.querySelectorAll('.proj'));
   function onScrollTick() {
     scrollQueued = 0;
     var y = scrollTop(), now = Date.now();
@@ -1260,6 +1283,14 @@
     } else {
       sweepPassed();
     }
+    /* a project card never shows as a picture with no words: the words come
+       with the card, not a few seconds after it */
+    for (var ci = 0; ci < projCards.length; ci++) {
+      if (!inView(projCards[ci])) continue;
+      var hid = projCards[ci].querySelectorAll('.dt-hide');
+      for (var hj = 0; hj < hid.length; hj++) hid[hj].classList.remove('dt-hide');
+    }
+
     /* a cursor is never left behind off screen after a scroll */
     cursors.forEach(function (c, i) {
       if (!c.classList.contains('on') || c._busy || c._anim) return;

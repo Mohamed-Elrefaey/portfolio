@@ -146,6 +146,9 @@ ul,ol{list-style:none}
 /* nothing is laid out until the stylesheet and the fonts are in */
 html.fonts-wait body{visibility:hidden}
 
+/* a link to a section stops with the section right under the fixed bar */
+section[id],div[id].sec{scroll-margin-top:calc(var(--bar) + 10px)}
+
 /* ---------- hero ---------- */
 .hero{
   position:relative;z-index:2;
@@ -1086,7 +1089,7 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
 .draw-cur{position:absolute;top:0;left:0;width:19px;height:25px;opacity:0;
   will-change:transform,opacity;transform:translate3d(-120px,-120px,0)}
 .draw-cur.on{opacity:1;transition:opacity .18s ease}
-.draw-cur.parked{opacity:.35}
+.draw-cur.parked{opacity:0}
 .draw-cur svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.42))}
 .draw-cur svg path{fill:#fff;stroke:#12140f;stroke-width:1.5;stroke-linejoin:round}
 [data-theme="dark"] .draw-cur svg path{fill:#f6f3ea;stroke:#0c0e0a}
@@ -1122,3 +1125,17 @@ html[lang="en"] .intro__name{font-family:var(--f-mono);font-weight:400;font-size
   .intro__name{animation-delay:.24s;margin-top:.7rem;font-size:1.05rem}
   html[lang="en"] .intro__name{font-size:.72rem}
 }
+
+/* ---------- project shots sit inside their card on a phone ---------- */
+@media (max-width:700px){
+  .proj-shot .frame{overflow:hidden;border-radius:14px}
+  .proj-shot .frame img{width:100%;max-width:100%;object-fit:cover;object-position:top center;border-radius:inherit}
+  .cert-shot{overflow:hidden;border-radius:14px}
+  .cert-shot img{max-width:100%;border-radius:inherit}
+}
+
+/* ---------- Arabic: no letter-spacing, it splits the joined letters ---------- */
+html[lang="ar"] body,html[lang="ar"] body *{letter-spacing:normal!important}
+
+/* ---------- crawler copy: readable, invisible on screen ---------- */
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
