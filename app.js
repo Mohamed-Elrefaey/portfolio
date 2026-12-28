@@ -962,6 +962,7 @@
     drew++;
     cur._busy = true;
     cur.classList.add('on');
+    cur.classList.remove('parked');
     /* the cursor sets off straight away and waits at the element until its turn
        comes, so the box and the content arrive together */
     return move(cur, { x: b.x0, y: b.y0 }, 200 + Math.random() * 120)
@@ -1029,23 +1030,95 @@
     if (window.getComputedStyle(f).opacity === '0') return 0;
     return Math.round(r.height + 18);
   }
-  function parkSpot(i) {
+  var TEXTY = /^(P|H1|H2|H3|H4|H5|H6|LI|A|BUTTON|SPAN|B|I|EM|STRONG|LABEL|INPUT|TEXTAREA|IMG|SVG|SMALL|CODE|TIME)$/;
+  var parkAnchor = null, parkCheckedAt = 0, parkAnchorFree = true;
+
+  function centerClear(p) {
     var W = window.innerWidth, H = window.innerHeight;
+    var el = document.elementFromPoint(Math.min(W - 1, Math.max(0, p.x)), Math.min(H - 1, Math.max(0, p.y)));
+    if (!el || el === document.body || el === document.documentElement) return true;
+    if (el.closest && el.closest('.draw-layer')) return true;
+    if (TEXTY.test(el.tagName)) return false;
+    return !(el.closest && el.closest('a,button,p,h1,h2,h3,h4,h5,label,input,textarea,li'));
+  }
+
+  /* is there any word, link or button under this spot? */
+  function clearAround(p) {
+    var W = window.innerWidth, H = window.innerHeight;
+    /* the whole cluster: it spreads up and to the left of the anchor */
+    var xs = [p.x - 62, p.x - 40, p.x - 18, p.x + 8];
+    var ys = [p.y - 42, p.y - 28, p.y - 14, p.y + 10];
+    for (var a = 0; a < xs.length; a++) {
+      for (var b = 0; b < ys.length; b++) {
+        var x = Math.min(W - 1, Math.max(0, xs[a])), y = Math.min(H - 1, Math.max(0, ys[b]));
+        var el = document.elementFromPoint(x, y);
+        if (!el || el === document.body || el === document.documentElement) continue;
+        if (el.closest && el.closest('.draw-layer')) continue;
+        if (TEXTY.test(el.tagName)) return false;
+        if (el.closest && el.closest('a,button,p,h1,h2,h3,h4,h5,label,input,textarea,li')) return false;
+      }
+    }
+    return true;
+  }
+
+  /* the edges of the screen, in the order they are worth trying */
+  function freeAnchor() {
+    var W = window.innerWidth, v = viewBox(), fab = fabSpace();
+    var bottom = v.top + v.h - 58 - fab, top = v.top + 100;
+    /* walk both edges of the screen, every few pixels, looking for a strip with
+       no words in it: first the corners, then the two edges, then the very
+       bottom and top strips */
+    var spots = [{ x: W - 76, y: bottom }, { x: 76, y: bottom },
+                 { x: 76, y: v.top + v.h - 24 }, { x: W - 76, y: top }];
+    var step = 26;
+    for (var y = bottom; y > top; y -= step) {
+      spots.push({ x: W - 76, y: y });
+      spots.push({ x: 76, y: y });
+    }
+    for (var k = 0; k < spots.length; k++) {
+      if (!centerClear(spots[k])) continue;
+      if (clearAround(spots[k])) { parkAnchorFree = true; return spots[k]; }
+    }
+    /* nowhere free: stay in the corner, dimmed, rather than sitting on a word */
+    parkAnchorFree = false;
+    return spots[0];
+  }
+
+  function anchorNow(force) {
+    var t = Date.now();
+    if (!force && parkAnchor && t - parkCheckedAt < 220) return parkAnchor;
+    parkCheckedAt = t;
+    if (!force && parkAnchor && clearAround(parkAnchor)) { parkAnchorFree = true; return parkAnchor; }
+    parkAnchor = freeAnchor();
+    return parkAnchor;
+  }
+
+  function parkSpot(i) {
+    var a = anchorNow(false);
     var col = i % 4, row = Math.floor(i / 4);
-    var dx = col * 17 + row * 9;
+    var dx = col * 12 + row * 7;
     return {
-      x: Math.round(W - 34 - dx + scrollLeft()),
-      y: Math.round(H - 44 - fabSpace() - row * 17 - col * 3 + scrollTop())
+      x: Math.round(a.x - dx + scrollLeft()),
+      y: Math.round(a.y - row * 13 - col * 3 + scrollTop())
     };
+  }
+
+  /* a cursor that is only waiting is dimmed when there is no free spot left */
+  function markParked() {
+    var dim = !parkAnchorFree;
+    cursors.forEach(function (c) {
+      if (dim) c.classList.add('parked'); else c.classList.remove('parked');
+    });
   }
 
   /* after the last element is drawn the cursors stay on screen, gathered
      bottom-left, and fly out again from there when the next part is drawn */
   function park() {
     if (busy || jobs.length) return Promise.resolve();
+    anchorNow(true);
     return Promise.all(cursors.map(function (c, i) {
       return move(c, parkSpot(i), 420);
-    }));
+    })).then(markParked);
   }
 
   var CONCURRENT = 8;   /* all eight cursors stay at work; what is spread out is
@@ -1165,12 +1238,21 @@
      is drawn */
   var lastY = scrollTop();
   var scrollQueued = 0;
+  var hist = [];
   function onScrollTick() {
     scrollQueued = 0;
-    var y = scrollTop();
+    var y = scrollTop(), now = Date.now();
+    hist.push({ t: now, y: y });
+    while (hist.length > 14) hist.shift();
+    /* how far the page moved in the last third of a second: a fling counts as
+       one leap even when the browser delivers it in small steps */
+    var ref = hist[0], i;
+    for (i = 0; i < hist.length; i++) if (now - hist[i].t <= 320) { ref = hist[i]; break; }
+    var moved = Math.abs(y - ref.y);
     var jump = Math.abs(y - lastY);
     lastY = y;
-    if (jump > window.innerHeight * 0.85) {
+    var leap = jump > window.innerHeight * 0.6 || (moved > viewBox().h * 0.9 && now - ref.t <= 420);
+    if (leap) {
       cancelDraws();
       revealInViewNow();
       /* the sticky deck and the pinned cards settle a frame or two later, so
@@ -1182,7 +1264,9 @@
     }
     /* a cursor is never left behind off screen after a scroll */
     cursors.forEach(function (c, i) {
-      if (c.classList.contains('on') && !c._busy && !c._anim) place(c, parkSpot(i));
+      if (!c.classList.contains('on') || c._busy || c._anim) return;
+      place(c, parkSpot(i));
+      if (parkAnchorFree) c.classList.remove('parked'); else c.classList.add('parked');
     });
   }
   function onScroll() {
@@ -1200,9 +1284,11 @@
     syncLayer();
     lastY = scrollTop();
     cursors.forEach(function (c, i) { if (!c._busy) place(c, parkSpot(i)); });
+    /* first pass: everything on the new screen is shown at once, so the page is
+       never empty while it waits; the layout settling later gets a second look */
+    revealInViewNow();
+    setTimeout(revealInViewNow, 320);
     queueInView();
-    /* the new layout settles a moment later: queue again what is on screen */
-    setTimeout(queueInView, 320);
     if (!jobs.length && !busy) park();
   }
   function queueResize() { clearTimeout(rzTimer); rzTimer = setTimeout(afterResize, 140); }
