@@ -638,8 +638,8 @@
   function tf(x, y, extra) { return 'translate3d(' + x + 'px,' + y + 'px,0)' + (extra || ''); }
   function sy() { return window.scrollY || window.pageYOffset || 0; }
   function drect(el) {
-    var r = el.getBoundingClientRect(), v = vp();
-    return { x: r.left - v.x, y: r.top - v.y, w: r.width, h: r.height };
+    var r = el.getBoundingClientRect();
+    return { x: r.left + scrollLeft(), y: r.top + scrollTop(), w: r.width, h: r.height };
   }
   function sizeOK(el) { var r = el.getBoundingClientRect(); return r.width > 12 && r.height > 10; }
 
@@ -676,21 +676,21 @@
   }
   if (!document.body || !document.body.animate) { revealAll(); return; }
 
-  /* the drawing layer sits on the layout viewport, the same space
-     getBoundingClientRect reports in, and is re-measured when the window
-     changes size instead of being frozen at load time */
-  function vp() {
+  /* everything is drawn in page coordinates: the layer scrolls with the page,
+     so nothing depends on the address bar or on any viewport behaviour */
+  function scrollLeft() { return window.pageXOffset || document.documentElement.scrollLeft || 0; }
+  function scrollTop() { return window.pageYOffset || document.documentElement.scrollTop || 0; }
+  function pageSize() {
     var de = document.documentElement;
     return {
-      x: 0, y: 0,
       w: de.clientWidth || window.innerWidth,
-      h: de.clientHeight || window.innerHeight
+      h: Math.max(de.scrollHeight, window.innerHeight)
     };
   }
 
   function syncLayer() {
     if (!layer || !svg) return;
-    var v = vp();
+    var v = pageSize();
     layer.style.top = '0';
     layer.style.left = '0';
     layer.style.width = v.w + 'px';
@@ -823,30 +823,83 @@
   /* ---- one element at a time: only the part that is on screen gets drawn ---- */
   var jobs = [], free = [], busy = 0, parkTimer = null;
 
+  function inView(el) {
+    var r = el.getBoundingClientRect();
+    var W = window.innerWidth, H = window.innerHeight;
+    return r.width > 0 && r.height > 0 && r.bottom > 4 && r.top < H - 4 && r.right > 0 && r.left < W;
+  }
+
+  function boxEdges(el) {
+    var r = drect(el), pad = 6, v = pageSize();
+    return {
+      x0: Math.round(Math.max(1, r.x - pad)),
+      y0: Math.round(Math.max(1, r.y - pad)),
+      x1: Math.round(Math.min(v.w - 1, r.x + r.w + pad)),
+      y1: Math.round(Math.min(v.h - 1, r.y + r.h + pad))
+    };
+  }
+
+  /* the part of the rectangle already drawn, walked clockwise from its top-left */
+  function boxPath(b, t) {
+    var w = b.x1 - b.x0, h = b.y1 - b.y0;
+    var rem = 2 * (w + h) * t;
+    var x = b.x0, y = b.y0, d = 'M' + x + ' ' + y;
+    var segs = [[b.x1, b.y0, w], [b.x1, b.y1, h], [b.x0, b.y1, w], [b.x0, b.y0, h]];
+    for (var i = 0; i < segs.length && rem > 0.5; i++) {
+      var sg = segs[i], len = sg[2];
+      if (len <= 0) continue;
+      var take = Math.min(len, rem);
+      x = x + (sg[0] - x) * (take / len);
+      y = y + (sg[1] - y) * (take / len);
+      d += 'L' + x.toFixed(1) + ' ' + y.toFixed(1);
+      rem -= take;
+    }
+    return { d: d, x: x, y: y };
+  }
+
+  /* the pen follows the element: every frame the box and the cursor are placed
+     from the element's rect as it is right now, so scrolling with the pen on it
+     keeps the box on the element */
+  function traceBox(cur, el, box, dur) {
+    var t0 = performance.now();
+    return new Promise(function (resolve) {
+      function step(now) {
+        var p = Math.min(1, (now - t0) / dur);
+        var e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        var b = boxEdges(el);
+        var q = boxPath(b, e);
+        box.setAttribute('d', q.d);
+        place(cur, { x: q.x, y: q.y });
+        if (p < 1) requestAnimationFrame(step); else resolve();
+      }
+      requestAnimationFrame(step);
+    });
+  }
+
   function drawOne(cur, el) {
     if (!el.classList.contains('dt-hide')) return Promise.resolve();
-    var r = drect(el), pad = 6, v = vp();
-    /* a box is clipped to the layer, never drawn past the edge of it */
-    var x0 = Math.round(Math.max(1, r.x - pad));
-    var y0 = Math.round(Math.max(1, r.y - pad));
-    var x1 = Math.round(Math.min(v.w - 1, r.x + r.w + pad));
-    var y1 = Math.round(Math.min(v.h - 1, r.y + r.h + pad));
-    if ((r.y + r.h) < 4 || x1 - x0 < 30 || y1 - y0 < 18) {
+    /* nothing off screen is drawn: it waits until it is actually in view */
+    if (!inView(el)) {
+      el._pfQ = false;
+      io.observe(el);
+      return Promise.resolve();
+    }
+    var b = boxEdges(el);
+    if (b.y1 - b.y0 < 18 || b.x1 - b.x0 < 30) {
       el.classList.remove('dt-hide');
       return Promise.resolve();
     }
-    var cx = Math.round((x0 + x1) / 2), cy = Math.round((y0 + y1) / 2);
     drew++;
     cur.classList.add('on');
-    return move(cur, { x: x0, y: y0 }, 250 + Math.random() * 150)
+    return move(cur, { x: b.x0, y: b.y0 }, 250 + Math.random() * 150)
       .then(function () {
-        var box = makeBox(x0, y0, x1, y1);
-        var dur = Math.round(Math.max(260, Math.min(520, (2 * ((x1 - x0) + (y1 - y0))) * 0.30)));
-        var ba = box.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }],
-          { duration: dur, easing: 'cubic-bezier(.32,.7,.24,1)', fill: 'forwards' });
-        return Promise.all([drag(cur, x0, y0, x1, y1, dur), done(ba)]).then(function () { return box; });
+        var box = makeBox(b.x0, b.y0, b.x1, b.y1);
+        var dur = Math.round(Math.max(320, Math.min(620, (2 * ((b.x1 - b.x0) + (b.y1 - b.y0))) * 0.32)));
+        return traceBox(cur, el, box, dur).then(function () { return box; });
       })
       .then(function (box) {
+        var c = boxEdges(el);
+        var cx = Math.round((c.x0 + c.x1) / 2), cy = Math.round((c.y0 + c.y1) / 2);
         return move(cur, { x: cx, y: cy }, 160)
           .then(function () { return click(cur, cx, cy); })
           .then(function () {
@@ -864,8 +917,8 @@
     var col = i % 4, row = Math.floor(i / 4);
     var dx = col * 17 + row * 9;
     return {
-      x: Math.round(rtl ? W - 44 - dx : 44 + dx),
-      y: Math.round(H - 58 - row * 17 - col * 3)
+      x: Math.round((rtl ? W - 44 - dx : 44 + dx) + scrollLeft()),
+      y: Math.round(H - 58 - row * 17 - col * 3 + scrollTop())
     };
   }
 
@@ -878,10 +931,12 @@
     }));
   }
 
+  var CONCURRENT = 2;   /* elements are drawn one after another, not all at once */
+
   function dispatch() {
     if (jobs.length) ensureLayer();
     if (!free.length && !busy) free = cursors.slice();
-    while (free.length && jobs.length) {
+    while (free.length && jobs.length && busy < CONCURRENT) {
       (function (cur, job) {
         busy++;
         drawOne(cur, job.el).then(function () {
@@ -934,11 +989,6 @@
   }
   window.addEventListener('resize', queueSync);
   window.addEventListener('orientationchange', queueSync);
-  window.addEventListener('scroll', queueSync, { passive: true });
-  if (window.visualViewport) {
-    window.visualViewport.addEventListener('resize', queueSync);
-    window.visualViewport.addEventListener('scroll', queueSync);
-  }
 
   /* the hero is drawn once the curtain is gone, so the same eight cursors that
      wrote the name carry straight on into the page. Nothing here may depend on
@@ -948,7 +998,7 @@
     if (started) return;
     started = true;
     ensureLayer();
-    heroEls.forEach(function (el) { enqueueEl(el); });
+    heroEls.forEach(function (el) { io.observe(el); });
     /* if not a single element got drawn in three seconds, show the page as it is */
     setTimeout(function () { if (!drew) revealAll(); }, 3000);
   }
