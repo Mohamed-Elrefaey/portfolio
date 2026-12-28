@@ -673,7 +673,7 @@
   var NS = 'http://www.w3.org/2000/svg';
   var NCUR = 6;              /* cursors on screen at once */
   var MAXOPEN = 4;           /* boxes open at the same moment */
-  var MINSTART = 150;        /* ms between the start of one box and the next */
+  var MINSTART = 220;        /* ms between the start of one box and the next */
   var TRACE = 360;           /* ms to draw one box */
   var HOLD = 260;            /* ms the finished box stays */
   var FADE = 300;            /* ms the box takes to go */
@@ -758,8 +758,18 @@
     c.next = t + rand(1100, 2600);
     var top = sy() + vh() * 0.12, bottom = sy() + vh() * 0.86;
     var left = vw() * 0.06, right = vw() * 0.86;
-    c.tx = rand(left, right);
-    c.ty = rand(top, bottom);
+    var bx = rand(left, right), by = rand(top, bottom), bd = -1;
+    for (var t2 = 0; t2 < 6; t2++) {
+      var px = rand(left, right), py = rand(top, bottom), pd = Infinity;
+      for (var o = 0; o < curs.length; o++) {
+        if (curs[o] === c) continue;
+        var dd = Math.abs(curs[o].x - px) + Math.abs(curs[o].y - py);
+        if (dd < pd) pd = dd;
+      }
+      if (pd > bd) { bd = pd; bx = px; by = py; }
+    }
+    c.tx = bx;
+    c.ty = by;
   }
 
   function point(c) {
@@ -795,6 +805,20 @@
       }
       /* a cursor can never sit off the screen or at zero: it is kept inside the
          view it is working on, whatever the scroll or the resize did */
+      /* idle arrows keep their distance: two of them never sit on the same spot */
+      for (var o2 = 0; o2 < curs.length; o2++) {
+        var oc = curs[o2];
+        if (oc === c || oc.busy) continue;
+        var ddx = c.x - oc.x, ddy = c.y - oc.y;
+        var dist = Math.sqrt(ddx * ddx + ddy * ddy);
+        if (dist < 46) {
+          var push = (46 - dist) / 2 + 0.5;
+          var ux = dist > 0.01 ? ddx / dist : (Math.random() < 0.5 ? -1 : 1);
+          var uy = dist > 0.01 ? ddy / dist : 0.4;
+          c.x += ux * push; c.y += uy * push;
+          c.tx = c.x; c.ty = c.y;
+        }
+      }
       c.x = clamp(c.x, 2, vw() - 22);
       c.y = clamp(c.y, sy() + 8, sy() + vh() - 30);
       c.el.style.transform = 'translate3d(' + c.x.toFixed(1) + 'px,' + c.y.toFixed(1) + 'px,0)';
@@ -834,17 +858,136 @@
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  function drawBox(el) {
+  /* ---- one path: an element comes into view -> it is queued -> a cursor draws
+     that element's own rect and then goes straight on to the next element. The
+     reveal and the drawing are the same trigger, the frame always belongs to a
+     block that has words showing in it, and no two cursors work the same column
+     at the same time. ---- */
+  var queue = [], openX = [], openY = [];
+
+  function laidOutInView(node, el, v) {
+    var rs = (node === el ? el.getClientRects() : node.getClientRects());
+    for (var j = 0; j < rs.length; j++) {
+      var r = rs[j];
+      if (r.width > 1 && r.height > 1 && r.bottom > v.top && r.top < v.top + v.h) return true;
+    }
+    return false;
+  }
+
+  function hasWords(el) {
+    var t = el.textContent;
+    if (!t || t.replace(/\s+/g, '').length < 2) return false;
+    /* it is not enough to own text: some of that text has to be laid out on
+       screen inside the block, otherwise the frame would close round nothing */
+    var v = viewBoxNow();
+    for (var d = el.firstChild; d; d = d.nextSibling) {
+      if (d.nodeType === 3 && d.nodeValue && d.nodeValue.replace(/\s+/g, '')) {
+        if (laidOutInView(el, el, v)) return true;
+        break;
+      }
+    }
+    var walk = el.querySelectorAll('*');
+    for (var i = 0; i < walk.length; i++) {
+      var n = walk[i];
+      if (n.closest('.draw-layer')) continue;
+      var has = false;
+      for (var q = n.firstChild; q; q = q.nextSibling) {
+        if (q.nodeType === 3 && q.nodeValue && q.nodeValue.replace(/\s+/g, '')) { has = true; break; }
+      }
+      if (!has) continue;
+      var rs = n.getClientRects();
+      for (var j = 0; j < rs.length; j++) {
+        var r = rs[j];
+        if (r.width > 1 && r.height > 1 && r.bottom > v.top && r.top < v.top + v.h) return true;
+      }
+    }
+    return false;
+  }
+  /* getClientRects() is in viewport coordinates, so the window it is compared
+     against is the viewport, not the page */
+  function viewBoxNow() {
+    return { top: 0, h: vh() };
+  }
+  function inViewNow(el) {
+    var r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.top > 16 && r.bottom < vh() - 16;
+  }
+  function near(el) {
+    var r = el.getBoundingClientRect();
+    return Math.abs(r.top) + Math.abs(r.left);
+  }
+
+  function queueEl(el) {
+    if (!el || el._drawn || el._queued) return;
+    el._queued = true;
+    queue.push(el);
+    pump();
+  }
+
+  function pump() {
+    if (!queue.length) return;
+    var now = performance.now();
+    if (open >= MAXOPEN || now - lastStart < MINSTART) {
+      setTimeout(pump, Math.max(60, MINSTART));
+      return;
+    }
+    var c = freeCursor();
+    if (!c) { setTimeout(pump, 120); return; }
+    /* anything that scrolled out of the screen while it waited is dropped: a
+       frame is never drawn round something nobody can see */
+    for (var i = queue.length - 1; i >= 0; i--) {
+      var q0 = queue[i];
+      if (!q0.isConnected) { q0._queued = false; queue.splice(i, 1); continue; }
+      if (!inViewNow(q0)) { q0._queued = false; q0._drawn = true; queue.splice(i, 1); }
+    }
+    if (!queue.length) return;
+    /* the block nearest the cursor that is about to draw, and never one in a
+       column another cursor is already working */
+    var best = -1, bestD = Infinity;
+    for (var k = 0; k < queue.length; k++) {
+      var el2 = queue[k];
+      var b2 = edges(el2);
+      /* two frames in the same column, one under the other, look like a queue
+         of highlights: a new one keeps its distance from those already open */
+      /* no column gets more than two frames at a time: three arrows drawing
+         down the same left edge is the stack we are here to avoid */
+      var clash = 0;
+      for (var x = 0; x < openX.length; x++) {
+        if (Math.abs(openX[x] - b2.x0) < 64) clash++;
+      }
+      if (clash >= 2) continue;
+      var r2 = el2.getBoundingClientRect();
+      var d = Math.abs(r2.left - c.x) + Math.abs(r2.top + sy() - c.y);
+      if (d < bestD) { bestD = d; best = k; }
+    }
+    if (best < 0) {
+      /* every candidate is too close to an open frame: take the nearest one
+         anyway rather than stalling the drawing */
+      for (var k2 = 0; k2 < queue.length; k2++) {
+        var e3 = queue[k2], r3 = e3.getBoundingClientRect();
+        var d3 = Math.abs(r3.left - c.x) + Math.abs(r3.top + sy() - c.y);
+        if (d3 < bestD) { bestD = d3; best = k2; }
+      }
+      if (best < 0) { setTimeout(pump, 160); return; }
+    }
+    var el = queue.splice(best, 1)[0];
+    el._queued = false;
+    if (!hasWords(el)) { el._drawn = true; pump(); return; }
+    var b = edges(el);
+    if (b.x1 - b.x0 < 24 || b.y1 - b.y0 < 14) { el._drawn = true; pump(); return; }
+    openX.push(b.x0); openY.push(b.y0);
+    el._boxX = b.x0; el._boxY = b.y0;
+    drawBox(el, c);
+  }
+
+  function drawBox(el, cur) {
     if (el._drawn) return;
     el._drawn = true;
-    if (open >= MAXOPEN) return;
-    var now = performance.now();
-    if (now - lastStart < MINSTART) return;
-    var c = freeCursor();
+    var c = cur || freeCursor();
     if (!c) return;
     var b = edges(el);
     if (b.x1 - b.x0 < 24 || b.y1 - b.y0 < 14) return;
-    lastStart = now; open++;
+    lastStart = performance.now(); open++;
     c.busy = true;
     c.path = document.createElementNS(NS, 'path');
     c.path.setAttribute('class', 'draw-box');
@@ -874,13 +1017,30 @@
       c.el.style.transform = 'translate3d(' + c.x.toFixed(1) + 'px,' + c.y.toFixed(1) + 'px,0)';
       point(c);
       if (p < 1) { window.requestAnimationFrame(step); return; }
+      /* the frame stays on its block while the page moves under it: it is
+         re-measured every frame until it goes, so it is never left behind */
+      var follow = true;
+      (function keep() {
+        if (!follow || !c.path) return;
+        var bb2 = edges(el);
+        c.path.setAttribute('d', pathTo(bb2, 1).d);
+        window.requestAnimationFrame(keep);
+      })();
       /* the box stays a moment on the words it went round, then goes */
       setTimeout(function () {
+        follow = false;
         var a = c.path.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE, easing: 'ease' });
         var fin = function () {
           if (c.path && c.path.parentNode) c.path.parentNode.removeChild(c.path);
           c.path = null; c.busy = false; open = Math.max(0, open - 1);
+          for (var xi = openX.length - 1; xi >= 0; xi--) {
+            if (Math.abs(openX[xi] - el._boxX) < 1 && Math.abs(openY[xi] - el._boxY) < 1) { openX.splice(xi, 1); openY.splice(xi, 1); }
+          }
+          /* the block is marked in the same tick its frame goes: one event, not two */
+          el.classList.add('drawn');
+          el.classList.remove('dt-hide');
           c.next = performance.now() + rand(300, 900);
+          pump();
         };
         if (a && a.finished && a.finished.then) a.finished.then(fin).catch(fin);
         else setTimeout(fin, FADE + 40);
@@ -895,9 +1055,7 @@
       var en = entries[i];
       if (!en.isIntersecting) continue;
       io.unobserve(en.target);
-      (function (el, delay) {
-        setTimeout(function () { drawBox(el); }, delay);
-      })(en.target, rand(0, 220));
+      queueEl(en.target);
     }
   }, { rootMargin: '-6% 0px -10% 0px', threshold: 0 });
 
