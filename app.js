@@ -1111,11 +1111,16 @@
   }
 
   /* is the whole eight-cursor column free of words? */
+  var COL_H = 8 * 26 + 27;
   function clearAround(p) {
-    var rs = textLeaves(), W = window.innerWidth;
+    var rs = textLeaves(), W = window.innerWidth, v = viewBox();
+    if (p.x + 22 > W) return false;
+    /* the whole column has to be on screen: a cursor waiting off the edge is
+       the same to the reader as a cursor that is not there */
+    if (p.y < v.top + 6) return false;
+    if (p.y + COL_H > v.top + v.h - 6) return false;
     for (var i = 0; i < 8; i++) {
-      var x = p.x + (i % 2) * 15, y = p.y + i * 26;
-      if (x + 21 > W) return false;
+      var x = p.x, y = p.y + i * 26;
       for (var k = 0; k < rs.length; k++) {
         var r = rs[k];
         if (x - 2 < r.right - 1 && x + 21 > r.left + 1 && y - 2 < r.bottom - 1 && y + 27 > r.top + 1) return false;
@@ -1124,22 +1129,35 @@
     return true;
   }
 
+  /* the width the page keeps empty on its left: the column of waiting cursors
+     lives in that margin, so it never sits on a word */
+  function leftMarginX() {
+    var rs = textLeaves(), minLeft = Infinity;
+    for (var k = 0; k < rs.length; k++) if (rs[k].left < minLeft) minLeft = rs[k].left;
+    var x = Math.round(minLeft - 22);
+    if (!isFinite(x) || x < 2) x = 2;
+    return x;
+  }
+
   /* the edges of the screen, in the order they are worth trying */
   function freeAnchor() {
     var v = viewBox();
-    var bottom = v.top + v.h - 230, top = v.top + 90;
-    /* the cursors wait down the LEFT edge: walk that column every few pixels
+    var x = leftMarginX();
+    var bottom = Math.round(v.top + v.h - 24 - COL_H);
+    var top = Math.round(v.top + 84);
+    if (bottom < top) bottom = top;
+    /* the cursors wait down the left margin: walk that column every few pixels
        and take the first stretch with no words in it */
-    var spots = [{ x: 66, y: bottom }, { x: 66, y: top }];
-    for (var y = bottom; y > top; y -= 24) spots.push({ x: 66, y: y });
+    var spots = [{ x: x, y: bottom }, { x: x, y: top }];
+    for (var y = bottom; y > top; y -= 24) spots.push({ x: x, y: y });
     for (var k = 0; k < spots.length; k++) {
       if (!centerClear(spots[k])) continue;
       if (clearAround(spots[k])) { parkAnchorFree = true; return spots[k]; }
     }
-    /* nothing free on the left: stay on the left edge, dimmed, rather than
-       sitting on a word */
+    /* nothing free in the margin: the bottom of the left edge, dimmed, still
+       on screen and still off the words in the middle */
     parkAnchorFree = false;
-    return spots[0];
+    return { x: x, y: bottom };
   }
 
   function anchorNow(force) {
@@ -1156,14 +1174,17 @@
     /* one narrow column down the left edge, spaced out so the eight never sit
        on top of each other */
     return {
-      x: Math.round(a.x + (i % 2) * 15 + scrollLeft()),
+      x: Math.round(a.x + scrollLeft()),
       y: Math.round(a.y + i * 26 + scrollTop())
     };
   }
 
   /* a cursor that is only waiting is dimmed when there is no free spot left */
   function markParked() {
-    var dim = !parkAnchorFree;
+    /* during the intro the cursors are writing the name: they stay at full
+       strength until the curtain is gone */
+    var onCurtain = !!document.querySelector('.intro') && root.getAttribute('data-intro') !== 'done';
+    var dim = !parkAnchorFree && !onCurtain;
     cursors.forEach(function (c) {
       if (dim) c.classList.add('parked'); else c.classList.remove('parked');
     });
