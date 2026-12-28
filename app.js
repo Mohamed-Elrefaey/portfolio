@@ -1022,6 +1022,9 @@
     if (!el || !el.classList) return;
     clearTimeout(el._safe);
     if (!el.classList.contains('dt-hide')) return;
+    /* the reason a block was shown is left on it: box = a cursor drew it,
+       anything else is the safety net */
+    el.setAttribute('data-rev', why || 'other');
     el.classList.remove('dt-hide');
     el.classList.add('drawn');
   }
@@ -1196,7 +1199,7 @@
       if (now - el._seenAt > 2000) revealEl(el, 'stall');
     }
   }, 400);
-  setTimeout(function () { for (var i = 0; i < cands.length; i++) revealEl(cands[i], 'sweep'); }, 45000);
+
 
   function start() {
     if (started) return;
