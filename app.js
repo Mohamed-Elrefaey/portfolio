@@ -1045,8 +1045,23 @@
 
   function queueEl(el) {
     if (!el || el._drawn || el._queued) return;
+    /* a block inside a block that is already being drawn would put a second
+       frame round the same thing: a picture inside its frame, an image inside
+       its picture. The outer one draws it, the inner one is skipped. */
+    for (var anc = el.parentElement; anc && anc !== document.body; anc = anc.parentElement) {
+      if (anc._drawn || anc._queued) return;
+    }
+    if (el.tagName === 'IMG' && el.parentElement &&
+        el.parentElement.closest('picture,.frame,.proj-shot,.proj-media')) return;
     el._queued = true;
-    queue.push(el);
+    el._qAt = performance.now();
+    /* the waiting list is kept in the page's own order: a block never jumps
+       ahead of one that sits above it */
+    var at = queue.length;
+    for (var qi = 0; qi < queue.length; qi++) {
+      if (queue[qi].compareDocumentPosition(el) & 4) { at = qi; break; }
+    }
+    queue.splice(at, 0, el);
     pump();
   }
 
@@ -1069,59 +1084,36 @@
     if (!queue.length) return;
     /* the block nearest the cursor that is about to draw, and never one in a
        column another cursor is already working */
-    /* document order: the highest block on the screen is drawn first, then the
-       one under it, whatever cursor happens to be nearest */
-    var best = -1, bestD = Infinity;
+    /* document order: the first block in the page that is on screen now */
+    var best = -1;
     for (var k = 0; k < queue.length; k++) {
-      var el2 = queue[k];
-      /* only what is on screen right now: the rest keeps its place in the queue
-         and is drawn when it comes back */
-      if (!inViewNow(el2)) continue;
-      var b2 = edges(el2);
-      /* two frames in the same column, one under the other, look like a queue
-         of highlights: a new one keeps its distance from those already open */
-      /* no column gets more than two frames at a time: three arrows drawing
-         down the same left edge is the stack we are here to avoid */
-      var clash = 0;
-      for (var x = 0; x < openX.length; x++) {
-        if (Math.abs(openX[x] - b2.x0) < 64) clash++;
-      }
-      /* the left edge is where a stack of arrows shows up first: one frame there
-         at a time, two anywhere else */
-      if (clash >= (b2.x0 < 96 ? 1 : 2)) continue;
-      var sameLine = false;
-      for (var y2 = 0; y2 < openY.length; y2++) if (Math.abs(openY[y2] - b2.y0) < 44) { sameLine = true; break; }
-      if (sameLine) continue;
-      /* the order is the page's own order: top of the screen first */
-      var r2 = el2.getBoundingClientRect();
-      var d = r2.top + sy() + (el2._ord || 0) * 0.001;
-      if (d < bestD) { bestD = d; best = k; }
+      if (!inViewNow(queue[k])) continue;
+      best = k;
+      break;
     }
-    if (best < 0) {
-      /* every candidate is too close to an open frame: take the nearest one
-         anyway rather than stalling the drawing */
-      for (var k2 = 0; k2 < queue.length; k2++) {
-        var e3 = queue[k2];
-        if (!inViewNow(e3)) continue;
-        var r3 = e3.getBoundingClientRect();
-        var d3 = r3.top + sy();
-        if (d3 < bestD) { bestD = d3; best = k2; }
-      }
-      if (best < 0) { setTimeout(pump, 160); return; }
-    }
+    if (best < 0) { setTimeout(pump, 160); return; }
     var el = queue.splice(best, 1)[0];
     el._queued = false;
     if (!hasContent(el)) { el._drawn = true; revealEl(el, 'nowords'); pump(); return; }
     var b = edges(el);
     if (b.x1 - b.x0 < 24 || b.y1 - b.y0 < 14) { el._drawn = true; revealEl(el, 'tiny'); pump(); return; }
+    /* how many blocks are waiting on screen sets the pace: two or fewer and the
+       frame is drawn slowly, more than that and it speeds up until the page has
+       caught up */
+    var waiting = 0;
+    for (var wi = 0; wi < queue.length; wi++) if (inViewNow(queue[wi])) waiting++;
+    var dur = waiting > 2 ? 320 : TRACE;
     openX.push(b.x0); openY.push(b.y0);
     el._boxX = b.x0; el._boxY = b.y0;
-    drawBox(el, c);
+    drawBox(el, c, dur);
   }
 
-  function drawBox(el, cur) {
+  function drawBox(el, cur, dur) {
+    dur = dur || TRACE;
     if (el._drawn) return;
     el._drawn = true;
+    el._draws = (el._draws || 0) + 1;
+    el.setAttribute('data-draws', el._draws);
     var c = cur || freeCursor();
     if (!c) return;
     var b = edges(el);
@@ -1152,7 +1144,7 @@
       }
       c.x = Math.max(2, b.x0); c.y = b.y0;
       if (!step.start) step.start = ts;
-      var p = Math.min(1, (ts - step.start) / TRACE);
+      var p = Math.min(1, (ts - step.start) / dur);
       /* the block comes on while the frame is still being drawn round it: the
          arrow is on it, the line is behind the arrow, then the words arrive */
       if (p >= 0.35) revealEl(el, 'box');
