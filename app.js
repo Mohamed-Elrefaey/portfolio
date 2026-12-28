@@ -1069,6 +1069,8 @@
     if (!queue.length) return;
     /* the block nearest the cursor that is about to draw, and never one in a
        column another cursor is already working */
+    /* document order: the highest block on the screen is drawn first, then the
+       one under it, whatever cursor happens to be nearest */
     var best = -1, bestD = Infinity;
     for (var k = 0; k < queue.length; k++) {
       var el2 = queue[k];
@@ -1090,16 +1092,19 @@
       var sameLine = false;
       for (var y2 = 0; y2 < openY.length; y2++) if (Math.abs(openY[y2] - b2.y0) < 44) { sameLine = true; break; }
       if (sameLine) continue;
+      /* the order is the page's own order: top of the screen first */
       var r2 = el2.getBoundingClientRect();
-      var d = Math.abs(r2.left - c.x) + Math.abs(r2.top + sy() - c.y);
+      var d = r2.top + sy() + (el2._ord || 0) * 0.001;
       if (d < bestD) { bestD = d; best = k; }
     }
     if (best < 0) {
       /* every candidate is too close to an open frame: take the nearest one
          anyway rather than stalling the drawing */
       for (var k2 = 0; k2 < queue.length; k2++) {
-        var e3 = queue[k2], r3 = e3.getBoundingClientRect();
-        var d3 = Math.abs(r3.left - c.x) + Math.abs(r3.top + sy() - c.y);
+        var e3 = queue[k2];
+        if (!inViewNow(e3)) continue;
+        var r3 = e3.getBoundingClientRect();
+        var d3 = r3.top + sy();
         if (d3 < bestD) { bestD = d3; best = k2; }
       }
       if (best < 0) { setTimeout(pump, 160); return; }
