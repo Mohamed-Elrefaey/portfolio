@@ -678,7 +678,7 @@
   var HOLD = 120;            /* ms the finished box stays */
   var FADE = 220;            /* ms the box takes to go */
 
-  var SEL = 'p,h1,h2,h3,h4,li,.sec-num,.sec-head,.sec-sub,.big-line,.contact-big,.row,.skill-col,.tl,' +
+  var SEL = 'p,h1,h2,h3,h4,li,img,picture,figure,.frame,.proj-shot,.proj-media,.sec-num,.sec-head,.sec-sub,.big-line,.contact-big,.row,.skill-col,.tl,' +
             '.avail-card,.cert-card,.contact-link,.proj-title,.proj-desc,.proj-top,.proj-links,.tags li,' +
             '.proj-idx,.proj-kind,.fact,.row-num,.cert-year,.hero-role,.hero-intro,.hero-meta li,' +
             '.hero-links,.cta,.hero-person,.signature,.wa-row,.wa-lbl,.wa-field,.btn,.about-side';
@@ -696,7 +696,7 @@
   var cands = [].slice.call(document.querySelectorAll(SEL)).filter(function (el) {
     if (el.closest('.intro') || el.closest('header') || el.closest('footer') || el.closest('.no-paint')) return false;
     if (el.closest('.draw-layer')) return false;
-    if (el.matches(MEDIA) || el.matches(KEEP) || el.querySelector(MEDIA)) return false;
+    if (el.matches('.stack')) return false;
     var r = el.getBoundingClientRect();
     return r.width > 40 && r.height > 12;
   });
@@ -708,7 +708,7 @@
      no text of its own is left alone, so it can never "appear without a frame" */
   for (var h = 0; h < cands.length; h++) {
     var el0 = cands[h];
-    if (!hasWords(el0)) continue;
+    if (!hasContent(el0)) continue;
     var tr0 = textRect(el0);
     /* a sliver too small to hold a frame is never hidden in the first place:
        nothing can then "appear" without a frame round it */
@@ -973,6 +973,20 @@
     return false;
   }
 
+  function hasContent(el) {
+    var rr = el.getBoundingClientRect();
+    if (rr.width < 24 || rr.height < 24) return false;
+    if (el.tagName === 'HR') return false;
+    var tx = el.textContent;
+    if (!tx || tx.replace(/\s+/g, '').length < 2) {
+      /* a picture, an icon or a card with nothing but media in it is drawn too:
+         the frame goes round the picture itself */
+      return !!(el.querySelector('img,picture,video,canvas') ||
+                (el.tagName === 'IMG' && rr.width > 23 && rr.height > 23));
+    }
+    return true;
+  }
+
   function hasWords(el) {
     var t = el.textContent;
     if (!t || t.replace(/\s+/g, '').length < 2) return false;
@@ -1092,7 +1106,7 @@
     }
     var el = queue.splice(best, 1)[0];
     el._queued = false;
-    if (!hasWords(el)) { el._drawn = true; revealEl(el, 'nowords'); pump(); return; }
+    if (!hasContent(el)) { el._drawn = true; revealEl(el, 'nowords'); pump(); return; }
     var b = edges(el);
     if (b.x1 - b.x0 < 24 || b.y1 - b.y0 < 14) { el._drawn = true; revealEl(el, 'tiny'); pump(); return; }
     openX.push(b.x0); openY.push(b.y0);
