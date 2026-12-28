@@ -144,7 +144,7 @@ ul,ol{list-style:none}
 .burger i{display:block;width:18px;height:1.5px;background:var(--ink);transition:.3s}
 
 /* nothing is laid out until the stylesheet and the fonts are in */
-html.fonts-wait body{display:none}
+html.fonts-wait body{visibility:hidden}
 
 /* ---------- hero ---------- */
 .hero{
