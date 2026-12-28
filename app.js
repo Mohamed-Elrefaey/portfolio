@@ -692,9 +692,9 @@
   var introPlayed = root.getAttribute('data-intro') !== 'none';
 
   function revealAll() {
+    /* the words are shown, but the layer and the eight cursors stay: they are
+       part of the page, and a slow start must not turn into "all at once" */
     all.forEach(function (el) { el.classList.remove('dt-hide'); });
-    if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
-    layer = null;
   }
   if (!document.body || !document.body.animate) { revealAll(); return; }
 
@@ -1285,7 +1285,9 @@
     /* first pass: everything on the new screen is shown at once, so the page is
        never empty while it waits; the layout settling later gets a second look */
     revealInViewNow();
-    setTimeout(revealInViewNow, 320);
+    setTimeout(revealInViewNow, 160);
+    setTimeout(revealInViewNow, 420);
+    setTimeout(revealInViewNow, 900);
     queueInView();
     if (!jobs.length && !busy) park();
   }
@@ -1345,11 +1347,15 @@
   var started = false, drew = 0;
   function startHero() {
     if (started) return;
+    /* nothing has a size while the page is held off screen for the fonts, so
+       the drawing starts the moment it is shown */
+    if (root.className.indexOf('fonts-wait') >= 0) { setTimeout(startHero, 60); return; }
     started = true;
     ensureLayer();
     all.forEach(function (el) { if (el.classList.contains('dt-hide')) io.observe(el); });
-    /* if not a single element got drawn in three seconds, show the page as it is */
-    setTimeout(function () { if (!drew) revealAll(); }, 3000);
+    /* a slow start shows what is on screen, without tearing anything down */
+    setTimeout(function () { if (!drew) revealInViewNow(); }, 4000);
+    setTimeout(function () { if (!drew) revealInViewNow(); }, 8000);
   }
   (function waitIntro(t0) {
     var state = root.getAttribute('data-intro');
