@@ -649,10 +649,16 @@ html.fonts-wait body{display:none}
   max-width:none;margin:0;padding:0;
 }
 .hero-light{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}
-.hero-light i{position:absolute;border:1px solid var(--line);border-radius:50%;will-change:transform}
-.hero-light i::after{content:"";position:absolute;top:-3px;left:50%;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 12%,transparent)}
-.hero-light i:nth-child(1){width:min(70vw,1008px);aspect-ratio:1;left:50%;top:55%;translate:-50% -50%;animation:orbit 44s linear infinite}
-.hero-light i:nth-child(2){width:min(50vw,720px);aspect-ratio:1;left:-20%;top:20%;border-color:var(--line-soft);animation:orbit 26s linear infinite reverse}
+.hero-light i{position:absolute;border:1px solid var(--line);border-radius:50%}
+/* the ring is a circle, so turning it looks exactly like turning nothing: the
+   circle stays still and only the small accent dot travels round it. Nothing
+   that has a layout box is rotating any more, so the page cannot shift. */
+.hero-light i::after{content:"";position:absolute;inset:0;border-radius:50%;will-change:transform;
+  background:radial-gradient(circle at 50% 0,var(--accent) 0 3px,color-mix(in srgb,var(--accent) 12%,transparent) 3px 9px,transparent 9px)}
+.hero-light i:nth-child(1){width:min(70vw,1008px);aspect-ratio:1;left:50%;top:55%;translate:-50% -50%}
+.hero-light i:nth-child(1)::after{animation:orbit 44s linear infinite}
+.hero-light i:nth-child(2){width:min(50vw,720px);aspect-ratio:1;left:-20%;top:20%;border-color:var(--line-soft)}
+.hero-light i:nth-child(2)::after{animation:orbit 26s linear infinite reverse}
 .hero-light i:nth-child(3){width:min(50vw,720px);aspect-ratio:1;right:-20%;top:10%;border-color:var(--line-soft)}
 .hero-light i:nth-child(3)::after{display:none}
 
