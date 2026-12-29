@@ -677,6 +677,19 @@
   var TRACE = 950;           /* ms to draw one box */
   var HOLD = 120;            /* ms the finished box stays */
   var FADE = 220;            /* ms the box takes to go */
+  var STATS = window.__drawStats = { extra: 0, forced: 0, maxCurs: 0 };
+  var MAXCUR = 14;           /* cursors allowed when blocks are waiting */
+  var MAXOPEN = 8;           /* boxes open at the same moment */
+  var MAXOPEN_HARD = 12;     /* boxes open at once when a block has waited too long */
+  var WAIT_CAP = 400;        /* ms a block may wait for a cursor before one is added */
+  /* how fast a frame is drawn follows how far behind the page is: with nothing
+     waiting it is the slow, calm trace of the reference; with blocks waiting the
+     frame snaps round them so the screen is never left blank behind the scroll */
+  var PACES = [
+    { n: 0, trace: 950, fly0: 350, flyMax: 450, hold: 120, fade: 220, rev: 0.35 },
+    { n: 1, trace: 400, fly0: 200, flyMax: 250, hold: 80, fade: 140, rev: 0.26 },
+    { n: 2, trace: 220, fly0: 110, flyMax: 160, hold: 50, fade: 100, rev: 0.18 }
+  ];
 
   var SEL = 'p,h1,h2,h3,h4,li,img,picture,figure,.frame,.proj-shot,.proj-media,.sec-num,.sec-head,.sec-sub,.big-line,.contact-big,.row,.skill-col,.tl,' +
             '.avail-card,.cert-card,.contact-link,.proj-title,.proj-desc,.proj-top,.proj-links,.tags li,' +
@@ -709,6 +722,10 @@
   for (var h = 0; h < cands.length; h++) {
     var el0 = cands[h];
     if (!hasContent(el0)) continue;
+    /* a block inside a block that is itself hidden is shown together with its
+       outer block: it never carries a hide of its own, so it can never be left
+       invisible inside a block that has already been drawn */
+    if (el0.parentElement && el0.parentElement.closest('.dt-hide')) continue;
     var tr0 = textRect(el0);
     /* a sliver too small to hold a frame is never hidden in the first place:
        nothing can then "appear" without a frame round it */
@@ -728,27 +745,49 @@
     layer.appendChild(svg);
     document.body.appendChild(layer);
     sync();
-    for (var i = 0; i < NCUR; i++) {
-      var el = document.createElement('div');
-      el.className = 'draw-cur on';
-      el.innerHTML = '<svg class="draw-tw" viewBox="0 0 240 240" aria-hidden="true"><polyline class="draw-trail" points=""/></svg>' +
-                     '<svg class="draw-ar" viewBox="0 0 20 26" aria-hidden="true"><path d="M2.3 1.7 L2.3 21.1 L7.4 16.3 L10.6 23.5 L13.8 22.1 L10.7 15.1 L17.5 14.7 Z"/></svg>' +
-                     '<span class="draw-dot"></span>';
-      layer.appendChild(el);
-      var trail = el.querySelector('.draw-trail');
-      var c = {
-        el: el, trail: trail,
-        x: rand(vw() * 0.2, vw() * 0.8) + sx(),
-        y: rand(vh() * 0.2, vh() * 0.8) + sy(),
-        vx: 0, vy: 0,
-        tx: 0, ty: 0,
-        pts: [], next: 0, busy: false, path: null
-      };
-      c.tx = c.x; c.ty = c.y;
-      el.style.transform = 'translate3d(' + c.x + 'px,' + c.y + 'px,0)';
-      curs.push(c);
-      wander(c, true);
-    }
+    for (var i = 0; i < NCUR; i++) makeCursor();
+  }
+
+  function makeCursor() {
+    var el = document.createElement('div');
+    el.className = 'draw-cur on';
+    el.innerHTML = '<svg class="draw-tw" viewBox="0 0 240 240" aria-hidden="true"><polyline class="draw-trail" points=""/></svg>' +
+                   '<svg class="draw-ar" viewBox="0 0 20 26" aria-hidden="true"><path d="M2.3 1.7 L2.3 21.1 L7.4 16.3 L10.6 23.5 L13.8 22.1 L10.7 15.1 L17.5 14.7 Z"/></svg>' +
+                   '<span class="draw-dot"></span>';
+    layer.appendChild(el);
+    var c = {
+      el: el, trail: el.querySelector('.draw-trail'),
+      x: rand(vw() * 0.2, vw() * 0.8) + sx(),
+      y: rand(vh() * 0.2, vh() * 0.8) + sy(),
+      vx: 0, vy: 0, tx: 0, ty: 0,
+      pts: [], next: 0, busy: false, path: null, temp: false
+    };
+    c.tx = c.x; c.ty = c.y;
+    el.style.transform = 'translate3d(' + c.x + 'px,' + c.y + 'px,0)';
+    curs.push(c);
+    wander(c, true);
+    return c;
+  }
+
+  /* a block that has waited past the cap gets a cursor of its own. The extra
+     one leaves again as soon as it is free, so the page never ends up crowded */
+  function extraCursor() {
+    if (curs.length >= MAXCUR) return null;
+    var c = makeCursor();
+    c.temp = true;
+    STATS.extra++;
+    if (curs.length > STATS.maxCurs) STATS.maxCurs = curs.length;
+    return c;
+  }
+
+  function retire(c) {
+    if (!c || !c.temp) return;
+    setTimeout(function () {
+      if (c.busy) return;
+      var i = curs.indexOf(c);
+      if (i >= 0) curs.splice(i, 1);
+      if (c.el.parentNode) c.el.parentNode.removeChild(c.el);
+    }, 420);
   }
 
   function sync() {
@@ -975,7 +1014,7 @@
 
   function hasContent(el) {
     var rr = el.getBoundingClientRect();
-    if (rr.width < 24 || rr.height < 24) return false;
+    if (rr.width < 12 || rr.height < 12) return false;
     if (el.tagName === 'HR') return false;
     var tx = el.textContent;
     if (!tx || tx.replace(/\s+/g, '').length < 2) {
@@ -1021,10 +1060,17 @@
   function viewBoxNow() {
     return { top: 0, h: vh() };
   }
-  function inViewNow(el) {
+  /* on screen means enough of the block is showing for a frame round it to be
+     seen. A block half past the top edge still counts: it is drawn before
+     anything below it, never after. */
+  function onScreen(el) {
     var r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && r.top > 16 && r.bottom < vh() - 16;
+    if (r.width <= 0 || r.height <= 0) return false;
+    var vis = Math.min(r.bottom, vh()) - Math.max(r.top, 0);
+    if (vis <= 8) return false;
+    return vis >= Math.min(r.height, vh()) * 0.4 || vis >= 100;
   }
+  function inViewNow(el) { return onScreen(el); }
   function near(el) {
     var r = el.getBoundingClientRect();
     return Math.abs(r.top) + Math.abs(r.left);
@@ -1057,59 +1103,79 @@
     el._qAt = performance.now();
     /* the waiting list is kept in the page's own order: a block never jumps
        ahead of one that sits above it */
-    var at = queue.length;
-    for (var qi = 0; qi < queue.length; qi++) {
-      if (queue[qi].compareDocumentPosition(el) & 4) { at = qi; break; }
-    }
-    queue.splice(at, 0, el);
-    pump();
+    queue.push(el);
   }
+
+  /* the pump runs on every frame: nothing is lost to a timer that never came
+     back, and every block that is waiting is looked at sixty times a second */
+  function schedulePump() { }
 
   function pump() {
     if (!queue.length) return;
     var now = performance.now();
-    if (open >= MAXOPEN || now - lastStart < MINSTART) {
-      setTimeout(pump, Math.max(60, MINSTART));
-      return;
-    }
-    var c = freeCursor();
-    if (!c) { setTimeout(pump, 120); return; }
-    /* anything that scrolled out of the screen while it waited is dropped: a
-       frame is never drawn round something nobody can see */
+    /* a block that left the page while it waited is dropped. If the scroll ran
+       past it before a cursor got to it, it is shown as it is: nobody can see
+       that moment, and it is never a hole when the reader comes back up. */
     for (var i = queue.length - 1; i >= 0; i--) {
       var q0 = queue[i];
       if (!q0.isConnected) { q0._queued = false; queue.splice(i, 1); continue; }
-
+      if (q0.getBoundingClientRect().bottom < -8) {
+        q0._queued = false; queue.splice(i, 1); revealEl(q0, 'skip');
+      }
     }
     if (!queue.length) return;
-    /* the block nearest the cursor that is about to draw, and never one in a
-       column another cursor is already working */
-    /* document order: the first block in the page that is on screen now */
+    /* the waiting list is put in the page's own order every frame */
+    queue.sort(function (a, b) { return a === b ? 0 : (a.compareDocumentPosition(b) & 4 ? -1 : 1); });
+    if (now - lastStart < MINSTART) return;
+    /* document order: the first block in the page that is on screen now. A block
+       still waiting above holds everything below it, so the page is never drawn
+       from the bottom up. */
     var best = -1;
     for (var k = 0; k < queue.length; k++) {
-      if (!inViewNow(queue[k])) continue;
+      if (!onScreen(queue[k])) continue;
       best = k;
       break;
     }
-    if (best < 0) { setTimeout(pump, 160); return; }
-    var el = queue.splice(best, 1)[0];
+    if (best < 0) return;
+    var el = queue[best];
+    var waited = now - (el._qAt || now);
+    var force = waited > WAIT_CAP;
+    var capOpen = force ? MAXOPEN_HARD : MAXOPEN;
+    var c = freeCursor();
+    if (!c && force) c = extraCursor();
+    if (!c || open >= capOpen) return;
+    queue.splice(best, 1);
     el._queued = false;
-    if (!hasContent(el)) { el._drawn = true; revealEl(el, 'nowords'); pump(); return; }
+    if (!hasContent(el)) { el._drawn = true; revealEl(el, 'nowords'); return; }
     var b = edges(el);
-    if (b.x1 - b.x0 < 24 || b.y1 - b.y0 < 14) { el._drawn = true; revealEl(el, 'tiny'); pump(); return; }
-    /* how many blocks are waiting on screen sets the pace: two or fewer and the
-       frame is drawn slowly, more than that and it speeds up until the page has
-       caught up */
-    var waiting = 0;
-    for (var wi = 0; wi < queue.length; wi++) if (inViewNow(queue[wi])) waiting++;
-    var dur = waiting > 2 ? 320 : TRACE;
+    if (b.x1 - b.x0 < 16 || b.y1 - b.y0 < 8) { el._drawn = true; revealEl(el, 'tiny'); return; }
+    /* how much of the screen is still blank because a block is waiting sets the
+       pace, so the drawing catches up exactly when it has to */
+    var waiting = 0, holeArea = 0, area = vw() * vh();
+    for (var wi = 0; wi < cands.length; wi++) {
+      var wc = cands[wi];
+      if (!wc.classList.contains('dt-hide')) continue;
+      var wr = wc.getBoundingClientRect();
+      var wt = Math.max(0, wr.top), wb = Math.min(vh(), wr.bottom);
+      var wl = Math.max(0, wr.left), wrr = Math.min(vw(), wr.right);
+      if (wb <= wt || wrr <= wl) continue;
+      waiting++;
+      holeArea += (wb - wt) * (wrr - wl);
+    }
+    var hole = area > 0 ? holeArea / area : 0;
+    var pace = PACES[0];
+    if (hole > 0.3 || waiting >= 7) pace = PACES[2];
+    else if (hole > 0.15 || waiting >= 3) pace = PACES[1];
+    if (force && pace === PACES[0]) pace = PACES[1];
+    if (force) STATS.forced++;
     openX.push(b.x0); openY.push(b.y0);
     el._boxX = b.x0; el._boxY = b.y0;
-    drawBox(el, c, dur);
+    drawBox(el, c, pace);
   }
 
-  function drawBox(el, cur, dur) {
-    dur = dur || TRACE;
+  function drawBox(el, cur, pace) {
+    pace = pace || PACES[0];
+    var dur = pace.trace;
     if (el._drawn) return;
     el._drawn = true;
     el._draws = (el._draws || 0) + 1;
@@ -1127,7 +1193,8 @@
        clear of any words in its way, slowing down as it arrives */
     var from = { x: c.x, y: c.y };
     var ctrl = curveControl(from, { x: b.x0, y: b.y0 });
-    var flyDur = Math.min(450, Math.max(350, 300 + Math.hypot(b.x0 - from.x, b.y0 - from.y) * 0.25));
+    var flyDist = Math.hypot(b.x0 - from.x, b.y0 - from.y);
+    var flyDur = clamp(pace.fly0 + flyDist * 0.12, pace.fly0, pace.flyMax);
     var t0 = 0;
     function step(ts) {
       if (!t0) t0 = ts;
@@ -1147,7 +1214,7 @@
       var p = Math.min(1, (ts - step.start) / dur);
       /* the block comes on while the frame is still being drawn round it: the
          arrow is on it, the line is behind the arrow, then the words arrive */
-      if (p >= 0.35) revealEl(el, 'box');
+      if (p >= pace.rev) revealEl(el, 'box');
       var e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
       var bb = edges(el);
       var q = pathTo(bb, e);
@@ -1168,7 +1235,7 @@
       /* the box stays a moment on the words it went round, then goes */
       setTimeout(function () {
         follow = false;
-        var a = c.path.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE, easing: 'ease' });
+        var a = c.path.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pace.fade, easing: 'ease' });
         var fin = function () {
           if (c.path && c.path.parentNode) c.path.parentNode.removeChild(c.path);
           c.path = null; c.busy = false; open = Math.max(0, open - 1);
@@ -1177,21 +1244,25 @@
           }
           revealEl(el, 'close');
           c.next = performance.now() + rand(300, 900);
-          pump();
+          retire(c);
         };
         if (a && a.finished && a.finished.then) a.finished.then(fin).catch(fin);
-        else setTimeout(fin, FADE + 40);
-      }, HOLD);
+        else setTimeout(fin, pace.fade + 40);
+      }, pace.hold);
     }
     window.requestAnimationFrame(step);
   }
 
   /* ---- what comes into view gets a box ---- */
   var io = new IntersectionObserver(function (entries) {
+    window.__io = window.__io || { n: 0, hit: 0, t: [] };
+    window.__io.n += entries.length;
+    window.__io.t.push([Math.round(performance.now()), entries.length, entries.filter(function (e) { return e.isIntersecting; }).length]);
     for (var i = 0; i < entries.length; i++) {
       var en = entries[i];
       if (!en.isIntersecting) continue;
-      io.unobserve(en.target);
+      /* the observer stays on: a block that scrolled past before it was drawn
+         comes back into the queue when it returns, never a hole in the page */
       queueEl(en.target);
     }
   }, { rootMargin: '-6% 0px -10% 0px', threshold: 0 });
@@ -1204,19 +1275,26 @@
     for (var i = 0; i < cands.length; i++) {
       var el = cands[i];
       if (!el.classList.contains('dt-hide')) continue;
-      if (!inViewNow(el)) { el._seenAt = 0; continue; }
+      if (!onScreen(el)) { el._seenAt = 0; continue; }
       if (!el._seenAt) { el._seenAt = now; continue; }
-      if (now - lastStart < 2000) { el._seenAt = now; continue; }
-      if (now - el._seenAt > 2000) revealEl(el, 'stall');
+      if (now - el._seenAt > 1500) revealEl(el, 'stall');
     }
-  }, 400);
+  }, 300);
 
+
+  window.__drawDbg = function () {
+    return { stats: STATS, curs: curs.length, open: open, queue: queue.length };
+  };
 
   function start() {
     if (started) return;
     started = true;
     ensure();
     window.requestAnimationFrame(frame);
+    (function pumpLoop() {
+      try { pump(); } catch (e) { }
+      window.requestAnimationFrame(pumpLoop);
+    })();
     for (var i = 0; i < cands.length; i++) io.observe(cands[i]);
   }
 
