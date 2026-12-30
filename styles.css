@@ -17,6 +17,7 @@
   --on-accent:#f4fff9;
   --shadow:0 40px 80px -48px rgba(18,20,15,.55);
   --shadow-soft:0 20px 40px -30px rgba(18,20,15,.45);
+  --shadow-edge:0 -26px 52px -34px rgba(18,20,15,.6);
   --radius:26px;
   --f-display:'Alexandria','IBM Plex Sans Arabic',system-ui,sans-serif;
   --f-body:'IBM Plex Sans Arabic','Alexandria',system-ui,sans-serif;
@@ -39,6 +40,7 @@
   --on-accent:#05130e;
   --shadow:0 50px 90px -50px rgba(0,0,0,.9);
   --shadow-soft:0 24px 50px -34px rgba(0,0,0,.85);
+  --shadow-edge:0 -26px 52px -34px rgba(0,0,0,.9);
 }
 
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -119,12 +121,18 @@ ul,ol{list-style:none}
 .nav a:hover{color:var(--ink);background:var(--line-soft)}
 
 .controls{display:flex;align-items:center;gap:.5rem;flex:0 0 auto}
+/* pinned to the edge of the bar: the brand's own text width changes when the
+   web font lands, and the buttons must not be dragged along with it */
+@media (max-width:960px){
+  .topbar{position:fixed}
+  .controls{position:absolute;inset-inline-end:var(--pad);top:50%;translate:0 -50%}
+}
 .lang{
   display:inline-flex;align-items:center;gap:.1rem;
   border:1px solid var(--line);border-radius:999px;padding:.18rem;
   font-family:var(--f-mono);font-size:.72rem;
 }
-.lang span{padding:.28rem .5rem;border-radius:999px;color:var(--muted);transition:.25s}
+.lang span{padding:.28rem 0;width:1.62rem;text-align:center;border-radius:999px;color:var(--muted);transition:.25s}
 .lang span.on{background:var(--ink);color:var(--paper)}
 .themes{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;padding:.18rem}
 .themes button{
@@ -134,6 +142,12 @@ ul,ol{list-style:none}
 .themes button.on{background:var(--ink);color:var(--paper)}
 .burger{display:none;width:2.2rem;height:2.2rem;place-items:center;gap:5px}
 .burger i{display:block;width:18px;height:1.5px;background:var(--ink);transition:.3s}
+
+/* nothing is laid out until the stylesheet and the fonts are in */
+html.fonts-wait body{visibility:hidden}
+
+/* a link to a section stops with the section right under the fixed bar */
+section[id],div[id].sec{scroll-margin-top:calc(var(--bar) + 10px)}
 
 /* ---------- hero ---------- */
 .hero{
@@ -286,31 +300,31 @@ ul,ol{list-style:none}
 /* ---------- project stack ---------- */
 .stack{display:grid;gap:clamp(1rem,2.4vw,1.6rem)}
 .proj{
-  position:sticky;top:calc(var(--bar) + 12px + var(--i) * 10px);
+  position:sticky;top:calc(var(--bar) + 12px);
   display:flex;flex-direction:column;
   gap:clamp(.9rem,2vw,1.5rem);
   padding:clamp(1rem,2.2vw,1.8rem);
-  min-height:min(70svh,660px);
+  min-height:0;
   border:1px solid var(--line);
   border-radius:var(--radius);
   background:var(--card);
-  box-shadow:var(--shadow);
+  box-shadow:var(--shadow),var(--shadow-edge);
   transform-origin:50% 0;
-  will-change:transform,opacity;
+  will-change:transform;
 }
-.proj-wide{gap:clamp(1rem,2vw,1.6rem);min-height:min(74svh,700px)}
+.proj-wide{gap:clamp(1rem,2vw,1.6rem);min-height:0}
 .proj-shot{order:-1;align-self:stretch;flex:1 1 auto;display:flex;flex-direction:column;justify-content:flex-end}
 .proj-shot .frame{flex:0 0 auto}
-.proj-shot .frame img{aspect-ratio:auto;height:clamp(220px,40svh,400px);object-fit:cover;object-position:top center}
+.proj-shot .frame img{aspect-ratio:auto;height:clamp(180px,40svh,360px);object-fit:cover;object-position:top center}
 .proj-body{flex:0 0 auto}
 .proj-body{display:flex;flex-direction:column;gap:.7rem;padding-block:.3rem}
 .proj-top{display:flex;justify-content:space-between;align-items:center;gap:1rem;font-family:var(--f-mono);font-size:.68rem;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
 .proj-idx{color:var(--accent);direction:ltr;unicode-bidi:isolate;display:inline-block}
 .proj-title{
   font-family:var(--f-display);font-weight:700;
-  font-size:clamp(1.9rem,5vw,4.2rem);line-height:1;letter-spacing:-.03em;
+  font-size:clamp(1.5rem,3.4vw,2.9rem);line-height:1.02;letter-spacing:-.02em;
 }
-.proj-desc{color:var(--muted);font-size:.98rem;max-width:62ch;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.proj-desc{color:var(--muted);font-size:.95rem;max-width:62ch;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .proj-title{margin-top:.1rem}
 .tags{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.1rem}
 .tags li{
@@ -359,18 +373,19 @@ ul,ol{list-style:none}
   background:color-mix(in srgb,#000 55%,transparent);color:#fff;
 }
 
-.pos-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(.6rem,1.4vw,1rem)}
-.phones{display:flex;gap:clamp(.6rem,1.4vw,1rem);justify-content:center;align-items:flex-start;margin-top:auto}
+.pos-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(.6rem,1.4vw,1rem);flex:1 1 auto;min-height:0;align-content:center}
+.phones{display:flex;gap:clamp(.6rem,1.4vw,1rem);justify-content:center;align-items:center;flex:1 1 auto;min-height:0}
 .phones img{width:100%;max-width:220px;height:auto;border-radius:22px;border:1px solid var(--line);background:var(--paper-2);box-shadow:var(--shadow-soft)}
 @media (max-width:560px){.phones img{max-width:31%}}
 .pos{
-  display:flex;flex-direction:column;gap:.15rem;
+  display:grid;grid-template-rows:1fr auto auto;gap:.15rem;min-height:0;
   border:1px solid var(--line);border-radius:16px;overflow:hidden;
   background:var(--paper-2);
   transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s;
 }
 .pos:hover{transform:translateY(-4px);box-shadow:var(--shadow-soft)}
-.pos img{width:100%;aspect-ratio:1/1;object-fit:cover}
+.pos img{width:100%;height:100%;min-height:0;aspect-ratio:1/1;object-fit:contain;
+  background:color-mix(in srgb,var(--ink) 5%,var(--paper-2));padding:.35rem}
 .pos-name{padding:.6rem .7rem 0;font-family:var(--f-display);font-weight:700;font-size:1rem}
 .pos-meta{padding:0 .7rem .7rem;font-family:var(--f-mono);font-size:.62rem;color:var(--muted);letter-spacing:.04em}
 
@@ -378,7 +393,10 @@ ul,ol{list-style:none}
   display:grid;grid-auto-flow:column;grid-auto-columns:minmax(230px,1fr);
   gap:clamp(.6rem,1.4vw,1rem);
   overflow-x:auto;padding-bottom:.6rem;
-  scroll-snap-type:x mandatory;
+  /* the strip stops on a card edge when it is close, and stays free to drag */
+  scroll-snap-type:x proximity;
+  scroll-padding-inline:0;
+  overscroll-behavior-x:contain;
   scrollbar-width:thin;
 }
 .menu-card{
@@ -638,10 +656,16 @@ ul,ol{list-style:none}
   max-width:none;margin:0;padding:0;
 }
 .hero-light{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}
-.hero-light i{position:absolute;border:1px solid var(--line);border-radius:50%;will-change:transform}
-.hero-light i::after{content:"";position:absolute;top:-3px;left:50%;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 12%,transparent)}
-.hero-light i:nth-child(1){width:min(70vw,1008px);aspect-ratio:1;left:50%;top:55%;translate:-50% -50%;animation:orbit 44s linear infinite}
-.hero-light i:nth-child(2){width:min(50vw,720px);aspect-ratio:1;left:-20%;top:20%;border-color:var(--line-soft);animation:orbit 26s linear infinite reverse}
+.hero-light i{position:absolute;border:1px solid var(--line);border-radius:50%}
+/* the ring is a circle, so turning it looks exactly like turning nothing: the
+   circle stays still and only the small accent dot travels round it. Nothing
+   that has a layout box is rotating any more, so the page cannot shift. */
+.hero-light i::after{content:"";position:absolute;inset:0;border-radius:50%;will-change:transform;
+  background:radial-gradient(circle at 50% 0,var(--accent) 0 3px,color-mix(in srgb,var(--accent) 12%,transparent) 3px 9px,transparent 9px)}
+.hero-light i:nth-child(1){width:min(70vw,1008px);aspect-ratio:1;left:50%;top:55%;translate:-50% -50%}
+.hero-light i:nth-child(1)::after{animation:orbit 44s linear infinite}
+.hero-light i:nth-child(2){width:min(50vw,720px);aspect-ratio:1;left:-20%;top:20%;border-color:var(--line-soft)}
+.hero-light i:nth-child(2)::after{animation:orbit 26s linear infinite reverse}
 .hero-light i:nth-child(3){width:min(50vw,720px);aspect-ratio:1;right:-20%;top:10%;border-color:var(--line-soft)}
 .hero-light i:nth-child(3)::after{display:none}
 
@@ -659,7 +683,11 @@ ul,ol{list-style:none}
   margin:0;display:flex;justify-content:space-between;align-items:baseline;
   gap:calc(var(--figure) * .37);
   font-family:var(--f-display);font-weight:800;
-  font-size:var(--name-max);line-height:1;letter-spacing:-.03em;
+  /* the name is sized here, before the first paint: its two words measure
+     9.22px of width for every 1px of font size, so this is the same number the
+     script would work out, and the script then has nothing to change */
+  font-size:min(var(--name-max), calc((100vw - 2 * var(--gutter)) / 9.22));
+  line-height:1;letter-spacing:-.03em;
   z-index:2;
 }
 .hero-word{display:block;white-space:nowrap;will-change:transform,opacity}
@@ -721,7 +749,7 @@ ul,ol{list-style:none}
 .intro__half{position:absolute;inset:0;background:var(--paper);will-change:transform;transition:transform .95s cubic-bezier(.7,0,.2,1)}
 .intro__half:first-child{clip-path:polygon(0 0,calc(50% - 25vh) 0,calc(50% + 25vh + 1px) 100%,0 100%)}
 .intro__half:nth-child(2){clip-path:polygon(calc(50% - 25vh - 1px) 0,100% 0,100% 100%,calc(50% + 25vh) 100%)}
-.intro__mark{position:absolute;top:50%;left:50%;width:min(300px,56vw);height:auto;translate:-50% -50%;color:var(--ink);overflow:visible;animation:intro-fade .4s 1.25s forwards}
+.intro__mark{position:absolute;top:50%;left:50%;width:min(300px,56vw);height:auto;translate:-50% -50%;color:var(--ink);overflow:visible;transition:opacity .3s ease}
 .intro__line{fill:none;stroke:currentColor;stroke-width:2.6px;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:pen 1.05s var(--inout) forwards}
 .intro__line:nth-child(2){animation-delay:.14s}
 .intro__line:nth-child(3){animation-delay:.28s}
@@ -779,7 +807,7 @@ html.lenis,html.lenis body{height:auto}
 @media (max-width:960px){
   .hero{height:auto;min-height:0;padding:calc(var(--bar) + 30px) var(--gutter) 34px;overflow:visible}
   .hero-status{position:static;justify-content:center;margin:0 0 14px;text-align:center;font-size:11px;letter-spacing:.1em}
-  .hero-name{position:static;translate:none;justify-content:center;gap:.2em;font-size:min(17vw,64px);margin:0 0 6px}
+  .hero-name{position:static;translate:none;justify-content:center;gap:.2em;font-size:min(17vw,64px,calc((100vw - 2 * var(--gutter)) / 9.22));margin:0 0 6px}
   .hero-figure{position:relative;left:auto;translate:none;width:100%;height:auto;display:block}
   .hero-person{height:min(52svh,460px);margin:0 auto}
   .signature{left:auto;right:0;top:1%;bottom:auto;width:clamp(4.2rem,19vw,6.5rem);opacity:.95}
@@ -792,6 +820,7 @@ html.lenis,html.lenis body{height:auto}
   .hero-meta li+li{padding-inline-start:0;border-inline-start:0}
   .hero-light i:nth-child(2),.hero-light i:nth-child(3){display:none}
   .hero-light i:nth-child(1){width:min(120vw,620px);top:38%}
+  .hero-light i::after{animation:none}
   .topbar{background:color-mix(in srgb,var(--paper) 92%,transparent)}
   .nav-plate{display:none}
 }
@@ -843,7 +872,6 @@ html[data-intro="open"] .hero-in{animation:rise-soft .6s var(--out) .22s backwar
 html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
 /* shorter, calmer curtain */
 .intro__half{transition:transform .7s cubic-bezier(.7,0,.2,1)}
-.intro__mark{animation:intro-fade .35s .8s forwards}
 .intro__line{animation-duration:.6s}
 .intro__line:nth-child(2){animation-delay:.06s}
 .intro__line:nth-child(3){animation-delay:.12s}
@@ -863,7 +891,7 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
 
 /* ================= v6: the same motion on mobile ================= */
 @media (max-width:960px){
-  .proj{position:sticky;top:calc(var(--bar) + 10px + var(--i,0) * 8px);min-height:0;height:auto;margin-bottom:16px}
+  .proj{position:sticky;top:calc(var(--bar) + 10px);min-height:0;height:auto;margin-bottom:16px}
   .deck .proj:last-child{margin-bottom:0}
   html[data-compact] .topbar{height:52px}
   html[data-compact] .mark-name{font-size:.8rem}
@@ -957,22 +985,21 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
    up hides the previous one completely instead of leaving its screenshot visible. */
 @media (max-width:960px){
   .proj{
-    top:calc(var(--bar) + 12px + var(--i,0) * 6px);
-    min-height:calc(100vh - var(--bar) - 12px - var(--i,0) * 6px);
-    min-height:calc(100svh - var(--bar) - 12px - var(--i,0) * 6px);
+    top:calc(var(--bar) + 12px);
+    min-height:0;
     margin-bottom:0;
   }
 }
 @media (min-width:961px){
-  .proj{
-    min-height:calc(100vh - var(--bar) - 20px - var(--i,0) * 10px);
-    min-height:calc(100svh - var(--bar) - 20px - var(--i,0) * 10px);
-  }
+  .proj:not(.proj-wide){min-height:0}
+  /* the wide cards hold a grid or a row of screens: they take the height their
+     content needs, so no card carries an empty band inside it */
+  .proj-wide{min-height:0}
 }
 .proj-shot{flex:1 1 auto;min-height:0}
 .proj-shot .frame{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
 .proj-shot .frame img{flex:1 1 auto;min-height:0;object-fit:cover;object-position:top center}
-.pos-grid{margin-top:auto}
+.pos-grid{align-content:center}
 .menu-strip{flex:1 1 auto;min-height:0;align-items:stretch;margin-top:auto}
 .menu-card{height:100%}
 .menu-card img{height:100%;aspect-ratio:auto}
@@ -1055,12 +1082,70 @@ html[data-intro="open"] .topbar{animation:drop .55s var(--out) backwards}
 }
 .wa-form[hidden],.wa-confirm[hidden]{display:none!important}
 
-/* ================= v7: the handwritten signature takes the hero name's place ================= */
-.hero-name{justify-content:center;align-items:center;gap:0}
-.hero-sign{display:block;width:min(100%,66%);max-width:100%;margin-inline:auto;line-height:0;color:var(--ink)}
-.hero-sign-svg{display:block;width:100%;height:auto}
-.hero-sign-text{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-@media (max-width:960px){
-  .hero-name{padding-inline:var(--gutter)}
-  .hero-sign{width:min(100%,calc(min(17vw,64px) * 5.2))}
+/* ---------- cursors draw the page (hero + on scroll) ---------- */
+/* an element is shown by the cursor finishing its box, not by a fade of its own */
+.dt{transition:opacity .6s cubic-bezier(.4,0,.2,1)}
+.dt.dt-hide{opacity:0!important;visibility:hidden}
+.dt.dt-hide *{visibility:inherit}
+.draw-layer{position:absolute;top:0;left:0;width:100%;height:100%;z-index:80;pointer-events:none;contain:layout paint}
+.draw-svg{position:absolute;top:0;left:0;overflow:visible}
+.draw-box{fill:none;stroke:#2b6cf6;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.draw-cur{position:absolute;top:0;left:0;width:19px;height:25px;opacity:0;
+  will-change:transform,opacity;transform:translate3d(-120px,-120px,0)}
+.draw-cur.on{opacity:1;transition:opacity .18s ease}
+.draw-cur.parked{opacity:.45}
+.draw-dot{position:absolute;left:-1px;top:-2px;width:7px;height:7px;border-radius:50%;background:#2b6cf6;box-shadow:0 0 0 3px color-mix(in srgb,#2b6cf6 20%,transparent);pointer-events:none}
+.draw-tw{position:absolute;left:-200px;top:-200px;width:240px;height:240px;overflow:visible;pointer-events:none}
+.draw-trail{fill:none;stroke:#2b6cf6;stroke-width:1;stroke-opacity:.4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+[data-theme="dark"] .draw-trail{stroke:#6f9bff;stroke-opacity:.55}
+[data-theme="dark"] .draw-dot{background:#6f9bff;box-shadow:0 0 0 3px color-mix(in srgb,#6f9bff 22%,transparent)}
+/* no animated shadow under the cursors: the outline alone is enough */
+.draw-cur .draw-ar{width:100%;height:100%;display:block}
+.draw-cur svg path{fill:#fff;stroke:#12140f;stroke-width:1.9;stroke-linejoin:round}
+[data-theme="dark"] .draw-cur svg path{fill:#f6f3ea;stroke:#0c0e0a}
+.draw-ripple{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;
+  border:1.5px solid #2b6cf6;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.dt.dt-hide{opacity:1!important;visibility:visible}}
+
+/* ================= v8: the real handwritten signature lives in the splash only ================= */
+.intro__mark{width:min(640px,52vw)}
+.intro__mark--out{opacity:0}
+.intro__signwrap{display:block}
+.intro__sign{display:block;width:100%;height:auto;color:var(--ink)}
+/* eight cursors write the name: each one inks its own stretch */
+.intro__cursors{position:absolute;inset:0;pointer-events:none}
+.intro__cur{position:absolute;top:0;left:0;width:19px;height:25px;opacity:0;
+  will-change:transform,opacity;transform:translate3d(-120px,-120px,0)}
+.intro__cur.on{opacity:1;transition:opacity .16s ease}
+.intro__cur svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.42))}
+.intro__cur svg path{fill:#fff;stroke:#12140f;stroke-width:1.5;stroke-linejoin:round}
+[data-theme="dark"] .intro__cur svg path{fill:#f6f3ea;stroke:#0c0e0a}
+.intro__ripple{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;
+  border:1.5px solid #2b6cf6;pointer-events:none}
+@media (max-width:600px){
+  .intro__cur{width:15px;height:20px}
 }
+.intro__name{display:block;margin-top:.9rem;text-align:center;font-family:var(--f-display);font-weight:500;
+  font-size:clamp(1.05rem,1.9vw,1.3rem);line-height:1.5;color:var(--ink);opacity:0;animation:intro-name .3s ease-out .34s forwards}
+html[lang="en"] .intro__name{font-family:var(--f-mono);font-weight:400;font-size:clamp(.72rem,1.15vw,.82rem);
+  letter-spacing:.22em;text-transform:uppercase}
+@keyframes intro-name{to{opacity:.9}}
+@media (max-width:960px){
+  .intro__mark{width:min(320px,80vw)}
+  .intro__name{animation-delay:.24s;margin-top:.7rem;font-size:1.05rem}
+  html[lang="en"] .intro__name{font-size:.72rem}
+}
+
+/* ---------- project shots sit inside their card on a phone ---------- */
+@media (max-width:700px){
+  .proj-shot .frame{overflow:hidden;border-radius:14px}
+  .proj-shot .frame img{width:100%;max-width:100%;object-fit:cover;object-position:top center;border-radius:inherit}
+  .cert-shot{overflow:hidden;border-radius:14px}
+  .cert-shot img{max-width:100%;border-radius:inherit}
+}
+
+/* ---------- Arabic: no letter-spacing, it splits the joined letters ---------- */
+html[lang="ar"] body,html[lang="ar"] body *{letter-spacing:normal!important}
+
+/* ---------- crawler copy: readable, invisible on screen ---------- */
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
